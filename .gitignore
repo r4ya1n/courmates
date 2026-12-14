@@ -9,3 +9,7 @@ wheels/
 # Virtual environments
 .venv
 .env
+
+db.sqlite3
+node_modules/
+.DS_Store
