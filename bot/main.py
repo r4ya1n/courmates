@@ -9,11 +9,14 @@ from bot.django_setup import setup_django
 setup_django()
 
 from bot.handlers.start import router as start_router
+from bot.middlewares.user import UserMiddleware
 
 
 async def main():
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher()
+    
+    dp.update.outer_middleware(UserMiddleware())
 
     dp.include_router(start_router)
 
