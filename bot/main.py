@@ -4,6 +4,10 @@ import logging
 from aiogram import Bot, Dispatcher
 
 from bot.config import BOT_TOKEN
+from bot.django_setup import setup_django
+
+setup_django()
+
 from bot.handlers.start import router as start_router
 
 

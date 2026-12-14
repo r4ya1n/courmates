@@ -10,3 +10,6 @@ dependencies = [
     "djangorestframework>=3.18.3",
     "python-dotenv>=1.2.4",
 ]
+
+[tool.pyright]
+extraPaths = ["backend"]
