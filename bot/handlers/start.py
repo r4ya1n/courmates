@@ -16,9 +16,17 @@ async def start_handler(message: Message):
     )
 
 
-@router.callback_query(F.data == "rent")
-async def rent_handler(callback: CallbackQuery):
-    await callback.answer("Ты выбрал аренду велосипеда")
+@router.callback_query(F.data == "back_to_start")
+async def back_to_start_handler(callback: CallbackQuery):
+    await callback.answer()
+    
+    if not isinstance(callback.message, Message):
+        return
+    
+    await callback.message.edit_text(
+        text=START_TEXT,
+        reply_markup=start_keyboard,
+    )
 
 
 @router.callback_query(F.data == "lend")

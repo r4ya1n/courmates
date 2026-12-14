@@ -10,6 +10,7 @@ from bot.django_setup import setup_django
 
 setup_django()
 
+from bot.handlers.rent import router as rent_router
 from bot.handlers.start import router as start_router
 from bot.middlewares.user import UserMiddleware
 
@@ -26,6 +27,7 @@ async def main():
     dp.update.outer_middleware(UserMiddleware())
 
     dp.include_router(start_router)
+    dp.include_router(rent_router)
 
     await dp.start_polling(bot)
 
