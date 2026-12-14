@@ -2,6 +2,8 @@ import asyncio
 import logging
 
 from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 
 from bot.config import BOT_TOKEN
 from bot.django_setup import setup_django
@@ -13,9 +15,14 @@ from bot.middlewares.user import UserMiddleware
 
 
 async def main():
-    bot = Bot(token=BOT_TOKEN)
+    bot = Bot(
+        token=BOT_TOKEN,
+        default=DefaultBotProperties(
+            parse_mode=ParseMode.HTML,
+        ),
+    )
     dp = Dispatcher()
-    
+
     dp.update.outer_middleware(UserMiddleware())
 
     dp.include_router(start_router)
