@@ -17,6 +17,7 @@ class Listing(models.Model):
         "locations.Microdistrict",
         on_delete=models.PROTECT,
         related_name="listings",
+        verbose_name="Микрорайон",
     )
 
     bike_model = models.CharField(
