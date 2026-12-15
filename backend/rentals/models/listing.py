@@ -72,3 +72,31 @@ class Listing(models.Model):
 
     def __str__(self):
         return f"{self.bike_model} — {self.price_per_day} ₽/день"
+
+class ListingDate(models.Model):
+    listing = models.ForeignKey(
+        Listing,
+        on_delete=models.CASCADE,
+        related_name="available_dates",
+        verbose_name="Объявление",
+    )
+
+    date = models.DateField(
+        db_index=True,
+        verbose_name="Доступная дата",
+    )
+
+    class Meta:
+        verbose_name = "Доступная дата"
+        verbose_name_plural = "Доступные даты"
+        ordering = ("date",)
+
+        constraints = (
+            models.UniqueConstraint(
+                fields=["listing", "date"],
+                name="unique_listing_date",
+            ),
+        )
+
+    def __str__(self):
+        return self.date.strftime("%d.%m.%Y")
