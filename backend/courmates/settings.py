@@ -46,7 +46,8 @@ INSTALLED_APPS = [
     
     # local apps
     "users",
-    "locations"
+    "locations",
+    "rentals"
 ]
 
 MIDDLEWARE = [
