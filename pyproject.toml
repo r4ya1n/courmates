@@ -8,6 +8,7 @@ dependencies = [
     "aiogram>=3.34.0",
     "django>=6.1.4",
     "djangorestframework>=3.18.3",
+    "geopy>=2.5.0",
     "python-dotenv>=1.2.4",
 ]
 
