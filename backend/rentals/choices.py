@@ -13,3 +13,7 @@ class ResponseStatus(models.TextChoices):
     ACCEPTED = "accepted", "Принят"
     REJECTED = "rejected", "Отклонён"
     CANCELLED = "cancelled", "Отозван"
+    
+class ResponseInitiator(models.TextChoices):
+    OWNER = "owner", "Арендодатель"
+    RENTER = "renter", "Арендатор"
