@@ -1,3 +1,126 @@
 from django.contrib import admin
 
-# Register your models here.
+from .models import (
+    Listing,
+    ListingDate,
+    RentalRequest,
+    RentalRequestDate,
+    Response,
+)
+
+
+class ListingDateInline(admin.TabularInline):
+    model = ListingDate
+    extra = 1
+
+
+class RentalRequestDateInline(admin.TabularInline):
+    model = RentalRequestDate
+    extra = 1
+    
+@admin.register(Listing)
+class ListingAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "owner",
+        "bike_model",
+        "microdistrict",
+        "price_per_day",
+        "status",
+        "created_at",
+    )
+
+    list_filter = (
+        "status",
+        "microdistrict__district",
+        "created_at",
+    )
+
+    search_fields = (
+        "owner__telegram_username",
+        "owner__telegram_id",
+        "bike_model",
+        "microdistrict__name",
+    )
+
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+    )
+
+    list_select_related = (
+        "owner",
+        "microdistrict__district__city",
+    )
+
+    inlines = (ListingDateInline,)
+    
+    
+@admin.register(RentalRequest)
+class RentalRequestAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "author",
+        "microdistrict",
+        "preferred_price",
+        "max_price",
+        "status",
+        "created_at",
+    )
+
+    list_filter = (
+        "status",
+        "microdistrict__district",
+        "created_at",
+    )
+
+    search_fields = (
+        "author__telegram_username",
+        "author__telegram_id",
+        "microdistrict__name",
+    )
+
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+    )
+
+    list_select_related = (
+        "author",
+        "microdistrict__district__city",
+    )
+
+    inlines = (RentalRequestDateInline,)
+    
+@admin.register(Response)
+class ResponseAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "listing",
+        "rental_request",
+        "initiator",
+        "status",
+        "created_at",
+    )
+
+    list_filter = (
+        "status",
+        "initiator",
+        "created_at",
+    )
+
+    search_fields = (
+        "listing__owner__telegram_username",
+        "rental_request__author__telegram_username",
+        "listing__bike_model",
+    )
+
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+    )
+
+    list_select_related = (
+        "listing__owner",
+        "rental_request__author",
+    )
