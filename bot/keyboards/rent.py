@@ -9,7 +9,7 @@ rent_keyboard = InlineKeyboardMarkup(
             ),
             InlineKeyboardButton(
                 text="📝 Моя заявка",
-                callback_data="rent:application",
+                callback_data="rent:rental_request",
             ),
         ],
         [
