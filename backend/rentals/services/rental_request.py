@@ -5,6 +5,7 @@ from django.utils import timezone
 from locations.models import Microdistrict
 from users.models import User
 
+from rentals import exceptions
 from rentals.choices import RentalRequestStatus
 from rentals.models import RentalRequest, RentalRequestDate
 
@@ -35,21 +36,25 @@ def _validate_rental_request(
         district__is_active=True,
         district__city__is_active=True,
     ).exists():
-        raise ValueError("Selected microdistrict is unavailable")
+        raise exceptions.MicrodistrictUnavailable(
+            "Selected microdistrict is unavailable"
+        )
 
     if preferred_price <= 0 or max_price <= 0:
-        raise ValueError("Prices must be positive")
+        raise exceptions.NonPositivePrice("Prices must be positive")
 
     if preferred_price > max_price:
-        raise ValueError("Preferred price cannot exceed maximum price")
+        raise exceptions.InvalidPriceRange(
+            "Preferred price cannot exceed maximum price"
+        )
 
     if not dates:
-        raise ValueError("Please select at least one date")
+        raise exceptions.MissingDates("Please select at least one date")
 
     today = timezone.localdate()
 
     if any(day < today for day in dates):
-        raise ValueError("Cannot select past dates")
+        raise exceptions.PastDates("Cannot select past dates")
 
     return sorted(set(dates))
 
@@ -84,7 +89,7 @@ def _get_rental_request_for_update(
     )
 
     if rental_request is None:
-        raise ValueError("Rental request not found")
+        raise exceptions.RentalRequestNotFound("Rental request not found")
 
     return rental_request
 
@@ -101,7 +106,7 @@ def create_rental_request(
 ) -> RentalRequest:
 
     if RentalRequest.objects.filter(author=user).exists():
-        raise ValueError("You already have a rental request")
+        raise exceptions.RentalRequestAlreadyExists("You already have a rental request")
 
     unique_dates = _validate_rental_request(
         microdistrict=microdistrict,
@@ -185,7 +190,7 @@ def activate_rental_request(
     )
 
     if rental_request.status != RentalRequestStatus.PAUSED:
-        raise ValueError("Rental request is already active")
+        raise exceptions.RentalRequestAlreadyActive("Rental request is already active")
 
     dates = list(
         rental_request.required_dates.values_list(
@@ -219,7 +224,7 @@ def pause_rental_request(
     )
 
     if rental_request.status != RentalRequestStatus.ACTIVE:
-        raise ValueError("Rental request is already paused")
+        raise exceptions.RentalRequestAlreadyPaused("Rental request is already paused")
 
     rental_request.status = RentalRequestStatus.PAUSED
 

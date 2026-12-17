@@ -3,11 +3,10 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from locations.models import District, Microdistrict
 from rentals.choices import RentalRequestStatus
 
+from .callbacks import LocationCallback
 
-def rental_request_keyboard(
-    status: RentalRequestStatus | None,
-) -> InlineKeyboardMarkup:
 
+def menu(status: RentalRequestStatus | None) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
 
     if status is None:
@@ -47,50 +46,37 @@ def rental_request_keyboard(
     return builder.as_markup()
 
 
-def rental_request_district_keyboard(
-    districts: list[District],
+def add_navigation(
+    builder: InlineKeyboardBuilder, back: str | None = None
 ) -> InlineKeyboardMarkup:
-
-    builder = InlineKeyboardBuilder()
-
-    for district in districts:
-        builder.button(
-            text=district.name,
-            callback_data=f"rent:rental_request:district:{district.pk}",
-        )
-
-    builder.button(
-        text="❌ Отмена",
-        callback_data="rent:rental_request:cancel",
-    )
-
+    if back:
+        builder.button(text="← Назад", callback_data=f"rent:rental_request:back:{back}")
+    builder.button(text="❌ Отмена", callback_data="rent:rental_request:cancel")
     builder.adjust(1)
-
     return builder.as_markup()
 
 
-def rental_request_microdistrict_keyboard(
-    microdistricts: list[Microdistrict],
-) -> InlineKeyboardMarkup:
-
+def districts(items: list[District]) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-
-    for microdistrict in microdistricts:
+    if not items:
+        builder.button(text="Обновить", callback_data="rent:rental_request:refresh")
+    for item in items:
         builder.button(
-            text=microdistrict.name,
-            callback_data=(f"rent:rental_request:microdistrict:{microdistrict.pk}"),
+            text=item.name,
+            callback_data=LocationCallback(kind="district", id=item.pk),
         )
+    return add_navigation(builder)
 
-    builder.button(
-        text="← Назад",
-        callback_data="rent:rental_request:back:district",
-    )
 
-    builder.button(
-        text="❌ Отмена",
-        callback_data="rent:rental_request:cancel",
-    )
+def microdistricts(items: list[Microdistrict]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for item in items:
+        builder.button(
+            text=item.name,
+            callback_data=LocationCallback(kind="microdistrict", id=item.pk),
+        )
+    return add_navigation(builder, back="district")
 
-    builder.adjust(1)
 
-    return builder.as_markup()
+def navigation(back: str) -> InlineKeyboardMarkup:
+    return add_navigation(InlineKeyboardBuilder(), back)

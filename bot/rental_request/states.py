@@ -1,7 +1,7 @@
 from aiogram.fsm.state import State, StatesGroup
 
 
-class RentalRequestStates(StatesGroup):
+class CreateRequest(StatesGroup):
     district = State()
     microdistrict = State()
     preferred_price = State()

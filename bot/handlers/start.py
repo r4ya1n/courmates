@@ -1,5 +1,6 @@
 from aiogram import F, Router
 from aiogram.filters import CommandStart
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from bot.keyboards.start import start_keyboard
@@ -9,7 +10,12 @@ router = Router()
 
 
 @router.message(CommandStart())
-async def start_handler(message: Message):
+async def start_handler(
+    message: Message,
+    state: FSMContext,
+):
+    await state.clear()
+
     await message.answer(
         text=START_TEXT,
         reply_markup=start_keyboard,
@@ -19,10 +25,10 @@ async def start_handler(message: Message):
 @router.callback_query(F.data == "back_to_start")
 async def back_to_start_handler(callback: CallbackQuery):
     await callback.answer()
-    
+
     if not isinstance(callback.message, Message):
         return
-    
+
     await callback.message.edit_text(
         text=START_TEXT,
         reply_markup=start_keyboard,

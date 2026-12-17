@@ -11,9 +11,9 @@ from bot.django_setup import setup_django
 setup_django()
 
 from bot.handlers.rent import router as rent_router
-from bot.handlers.rental_request import router as rental_request_router
 from bot.handlers.start import router as start_router
 from bot.middlewares.user import UserMiddleware
+from bot.rental_request.router import router as rental_request_router
 
 
 async def main():
@@ -24,7 +24,7 @@ async def main():
         ),
     )
     dp = Dispatcher()
-    
+
     dp.message.filter(F.chat.type == ChatType.PRIVATE)
     dp.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 
