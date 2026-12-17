@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -6,6 +8,9 @@ from rentals.choices import PublicationStatus
 
 
 class RentalRequest(models.Model):
+    if TYPE_CHECKING:
+        required_dates: models.Manager
+
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
