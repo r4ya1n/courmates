@@ -1,5 +1,6 @@
 from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+from locations.models import District, Microdistrict
 from rentals.choices import RentalRequestStatus
 
 
@@ -39,6 +40,55 @@ def rental_request_keyboard(
     builder.button(
         text="← Назад",
         callback_data="rent",
+    )
+
+    builder.adjust(1)
+
+    return builder.as_markup()
+
+
+def rental_request_district_keyboard(
+    districts: list[District],
+) -> InlineKeyboardMarkup:
+
+    builder = InlineKeyboardBuilder()
+
+    for district in districts:
+        builder.button(
+            text=district.name,
+            callback_data=f"rent:rental_request:district:{district.pk}",
+        )
+
+    builder.button(
+        text="❌ Отмена",
+        callback_data="rent:rental_request:cancel",
+    )
+
+    builder.adjust(1)
+
+    return builder.as_markup()
+
+
+def rental_request_microdistrict_keyboard(
+    microdistricts: list[Microdistrict],
+) -> InlineKeyboardMarkup:
+
+    builder = InlineKeyboardBuilder()
+
+    for microdistrict in microdistricts:
+        builder.button(
+            text=microdistrict.name,
+            callback_data=(f"rent:rental_request:microdistrict:{microdistrict.pk}"),
+        )
+
+    builder.button(
+        text="← Назад",
+        callback_data="rent:rental_request:back:district",
+    )
+
+    builder.button(
+        text="❌ Отмена",
+        callback_data="rent:rental_request:cancel",
     )
 
     builder.adjust(1)

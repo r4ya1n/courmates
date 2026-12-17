@@ -52,3 +52,28 @@ def rental_request_text(
         text += f"\n\n💬 <b>Пожелания</b>\n{description}"
 
     return text
+
+
+RENTAL_REQUEST_DISTRICT_TEXT = """
+📝 <b>Создание заявки</b>
+
+Шаг 1 из 7
+
+📍 <b>В каком районе Перми ты ищешь велосипед?</b>
+
+На следующем шаге ты сможешь выбрать микрорайон.
+""".strip()
+
+def rental_request_microdistrict_text(
+    district_name: str,
+) -> str:
+
+    return f"""
+📝 <b>Создание заявки</b>
+
+Шаг 2 из 7
+
+Район — {escape(district_name)}
+
+📍 <b>Выбери микрорайон</b>
+""".strip()
