@@ -231,3 +231,25 @@ def activate_rental_request(
     rental_request.save(update_fields=["status", "updated_at"])
 
     return rental_request
+
+
+@transaction.atomic
+def pause_rental_request(
+    *,
+    user: User,
+    rental_request_id: int,
+) -> RentalRequest:
+
+    rental_request = _get_rental_request_for_update(
+        user=user,
+        rental_request_id=rental_request_id,
+    )
+
+    if rental_request.status != PublicationStatus.ACTIVE:
+        raise ValueError("Only active rental requests can be paused")
+
+    rental_request.status = PublicationStatus.PAUSED
+
+    rental_request.save(update_fields=["status", "updated_at"])
+
+    return rental_request
