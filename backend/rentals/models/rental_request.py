@@ -4,17 +4,17 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
-from rentals.choices import PublicationStatus
+from rentals.choices import RentalRequestStatus
 
 
 class RentalRequest(models.Model):
     if TYPE_CHECKING:
         required_dates: models.Manager
 
-    author = models.ForeignKey(
+    author = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="rental_requests",
+        related_name="rental_request",
         verbose_name="Автор",
     )
 
@@ -42,8 +42,8 @@ class RentalRequest(models.Model):
 
     status = models.CharField(
         max_length=20,
-        choices=PublicationStatus.choices,
-        default=PublicationStatus.DRAFT,
+        choices=RentalRequestStatus.choices,
+        default=RentalRequestStatus.ACTIVE,
         verbose_name="Статус",
     )
 
@@ -63,11 +63,6 @@ class RentalRequest(models.Model):
         ordering = ("-created_at",)
 
         constraints = (
-            models.UniqueConstraint(
-                fields=["author"],
-                condition=models.Q(status=PublicationStatus.ACTIVE),
-                name="unique_active_rental_request_per_author",
-            ),
             models.CheckConstraint(
                 condition=models.Q(
                     preferred_price__lte=models.F("max_price"),
@@ -78,7 +73,8 @@ class RentalRequest(models.Model):
 
     def __str__(self):
         return f"{self.author} — до {self.max_price} ₽/день"
-    
+
+
 class RentalRequestDate(models.Model):
     rental_request = models.ForeignKey(
         RentalRequest,
