@@ -253,3 +253,25 @@ def pause_rental_request(
     rental_request.save(update_fields=["status", "updated_at"])
 
     return rental_request
+
+
+@transaction.atomic
+def close_rental_request(
+    *,
+    user: User,
+    rental_request_id: int,
+) -> RentalRequest:
+
+    rental_request = _get_rental_request_for_update(
+        user=user,
+        rental_request_id=rental_request_id,
+    )
+
+    if rental_request.status == PublicationStatus.CLOSED:
+        raise ValueError("Rental request is already closed")
+
+    rental_request.status = PublicationStatus.CLOSED
+
+    rental_request.save(update_fields=["status", "updated_at"])
+
+    return rental_request
