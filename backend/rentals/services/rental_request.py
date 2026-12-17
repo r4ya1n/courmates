@@ -5,20 +5,18 @@ from django.utils import timezone
 from locations.models import Microdistrict
 from users.models import User
 
-from rentals.choices import PublicationStatus
+from rentals.choices import RentalRequestStatus
 from rentals.models import RentalRequest, RentalRequestDate
 
 
-def get_active_rental_request(
+def get_rental_request(
     user: User,
 ) -> RentalRequest | None:
+
     return (
         RentalRequest.objects.select_related("microdistrict")
         .prefetch_related("required_dates")
-        .filter(
-            author=user,
-            status=PublicationStatus.ACTIVE,
-        )
+        .filter(author=user)
         .first()
     )
 
@@ -76,16 +74,12 @@ def _create_rental_request_dates(
 def _get_rental_request_for_update(
     *,
     user: User,
-    rental_request_id: int,
 ) -> RentalRequest:
 
     rental_request = (
         RentalRequest.objects.select_for_update()
         .select_related("microdistrict")
-        .filter(
-            pk=rental_request_id,
-            author=user,
-        )
+        .filter(author=user)
         .first()
     )
 
@@ -106,11 +100,8 @@ def create_rental_request(
     description: str = "",
 ) -> RentalRequest:
 
-    if RentalRequest.objects.filter(
-        author=user,
-        status=PublicationStatus.ACTIVE,
-    ).exists():
-        raise ValueError("You already have an active rental request")
+    if RentalRequest.objects.filter(author=user).exists():
+        raise ValueError("You already have a rental request")
 
     unique_dates = _validate_rental_request(
         microdistrict=microdistrict,
@@ -125,7 +116,7 @@ def create_rental_request(
         preferred_price=preferred_price,
         max_price=max_price,
         description=description.strip(),
-        status=PublicationStatus.ACTIVE,
+        status=RentalRequestStatus.ACTIVE,
     )
 
     _create_rental_request_dates(
@@ -140,7 +131,6 @@ def create_rental_request(
 def update_rental_request(
     *,
     user: User,
-    rental_request_id: int,
     microdistrict: Microdistrict,
     preferred_price: int,
     max_price: int,
@@ -150,11 +140,7 @@ def update_rental_request(
 
     rental_request = _get_rental_request_for_update(
         user=user,
-        rental_request_id=rental_request_id,
     )
-
-    if rental_request.status == PublicationStatus.CLOSED:
-        raise ValueError("Cannot edit a closed rental request")
 
     unique_dates = _validate_rental_request(
         microdistrict=microdistrict,
@@ -192,25 +178,14 @@ def update_rental_request(
 def activate_rental_request(
     *,
     user: User,
-    rental_request_id: int,
 ) -> RentalRequest:
 
     rental_request = _get_rental_request_for_update(
         user=user,
-        rental_request_id=rental_request_id,
     )
 
-    if rental_request.status not in (
-        PublicationStatus.DRAFT,
-        PublicationStatus.PAUSED,
-    ):
-        raise ValueError("Only draft or paused rental requests can be activated")
-
-    if RentalRequest.objects.filter(
-        author=user,
-        status=PublicationStatus.ACTIVE,
-    ).exists():
-        raise ValueError("You already have an active rental request")
+    if rental_request.status != RentalRequestStatus.PAUSED:
+        raise ValueError("Rental request is already active")
 
     dates = list(
         rental_request.required_dates.values_list(
@@ -226,7 +201,7 @@ def activate_rental_request(
         dates=dates,
     )
 
-    rental_request.status = PublicationStatus.ACTIVE
+    rental_request.status = RentalRequestStatus.ACTIVE
 
     rental_request.save(update_fields=["status", "updated_at"])
 
@@ -237,40 +212,16 @@ def activate_rental_request(
 def pause_rental_request(
     *,
     user: User,
-    rental_request_id: int,
 ) -> RentalRequest:
 
     rental_request = _get_rental_request_for_update(
         user=user,
-        rental_request_id=rental_request_id,
     )
 
-    if rental_request.status != PublicationStatus.ACTIVE:
-        raise ValueError("Only active rental requests can be paused")
+    if rental_request.status != RentalRequestStatus.ACTIVE:
+        raise ValueError("Rental request is already paused")
 
-    rental_request.status = PublicationStatus.PAUSED
-
-    rental_request.save(update_fields=["status", "updated_at"])
-
-    return rental_request
-
-
-@transaction.atomic
-def close_rental_request(
-    *,
-    user: User,
-    rental_request_id: int,
-) -> RentalRequest:
-
-    rental_request = _get_rental_request_for_update(
-        user=user,
-        rental_request_id=rental_request_id,
-    )
-
-    if rental_request.status == PublicationStatus.CLOSED:
-        raise ValueError("Rental request is already closed")
-
-    rental_request.status = PublicationStatus.CLOSED
+    rental_request.status = RentalRequestStatus.PAUSED
 
     rental_request.save(update_fields=["status", "updated_at"])
 
