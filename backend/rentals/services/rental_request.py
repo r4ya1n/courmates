@@ -73,6 +73,28 @@ def _create_rental_request_dates(
     )
 
 
+def _get_rental_request_for_update(
+    *,
+    user: User,
+    rental_request_id: int,
+) -> RentalRequest:
+
+    rental_request = (
+        RentalRequest.objects.select_for_update()
+        .select_related("microdistrict")
+        .filter(
+            pk=rental_request_id,
+            author=user,
+        )
+        .first()
+    )
+
+    if rental_request is None:
+        raise ValueError("Rental request not found")
+
+    return rental_request
+
+
 @transaction.atomic
 def create_rental_request(
     *,
@@ -126,17 +148,10 @@ def update_rental_request(
     description: str,
 ) -> RentalRequest:
 
-    rental_request = (
-        RentalRequest.objects.select_for_update()
-        .filter(
-            pk=rental_request_id,
-            author=user,
-        )
-        .first()
+    rental_request = _get_rental_request_for_update(
+        user=user,
+        rental_request_id=rental_request_id,
     )
-
-    if rental_request is None:
-        raise ValueError("Rental request not found")
 
     if rental_request.status == PublicationStatus.CLOSED:
         raise ValueError("Cannot edit a closed rental request")
@@ -169,5 +184,50 @@ def update_rental_request(
         rental_request=rental_request,
         dates=unique_dates,
     )
+
+    return rental_request
+
+
+@transaction.atomic
+def activate_rental_request(
+    *,
+    user: User,
+    rental_request_id: int,
+) -> RentalRequest:
+
+    rental_request = _get_rental_request_for_update(
+        user=user,
+        rental_request_id=rental_request_id,
+    )
+
+    if rental_request.status not in (
+        PublicationStatus.DRAFT,
+        PublicationStatus.PAUSED,
+    ):
+        raise ValueError("Only draft or paused rental requests can be activated")
+
+    if RentalRequest.objects.filter(
+        author=user,
+        status=PublicationStatus.ACTIVE,
+    ).exists():
+        raise ValueError("You already have an active rental request")
+
+    dates = list(
+        rental_request.required_dates.values_list(
+            "date",
+            flat=True,
+        )
+    )
+
+    _validate_rental_request(
+        microdistrict=rental_request.microdistrict,
+        preferred_price=rental_request.preferred_price,
+        max_price=rental_request.max_price,
+        dates=dates,
+    )
+
+    rental_request.status = PublicationStatus.ACTIVE
+
+    rental_request.save(update_fields=["status", "updated_at"])
 
     return rental_request
