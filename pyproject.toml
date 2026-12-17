@@ -13,4 +13,15 @@ dependencies = [
 ]
 
 [tool.pyright]
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"
 extraPaths = ["backend"]
+
+[dependency-groups]
+dev = [
+    "django-stubs>=6.1.3",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/migrations/*.py" = ["RUF012"]

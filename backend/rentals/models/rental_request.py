@@ -6,10 +6,14 @@ from django.db import models
 
 from rentals.choices import RentalRequestStatus
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
 
 class RentalRequest(models.Model):
     if TYPE_CHECKING:
-        required_dates: models.Manager
+        author_id: int
+        required_dates: RelatedManager[RentalRequestDate]
 
     author = models.OneToOneField(
         settings.AUTH_USER_MODEL,

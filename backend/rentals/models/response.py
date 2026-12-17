@@ -8,21 +8,6 @@ from .listing import Listing
 from .rental_request import RentalRequest
 
 
-@property
-def sender(self):
-    if self.initiator == ResponseInitiator.OWNER:
-        return self.listing.owner
-
-    return self.rental_request.author
-
-
-@property
-def recipient(self):
-    if self.initiator == ResponseInitiator.OWNER:
-        return self.rental_request.author
-
-    return self.listing.owner
-
 class Response(models.Model):
     listing = models.ForeignKey(
         Listing,
@@ -78,7 +63,23 @@ class Response(models.Model):
             ),
         )
 
+    @property
+    def sender(self):
+        if self.initiator == ResponseInitiator.OWNER:
+            return self.listing.owner
+
+        return self.rental_request.author
+
+    @property
+    def recipient(self):
+        if self.initiator == ResponseInitiator.OWNER:
+            return self.rental_request.author
+
+        return self.listing.owner
+
     if TYPE_CHECKING:
+        rental_request_id: int
+
         def get_status_display(self) -> str: ...
 
     def __str__(self):
