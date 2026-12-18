@@ -119,7 +119,7 @@ async def confirmation(message: Message, state: FSMContext):
     await show_prompt(
         message,
         state,
-        texts.confirmation(data),
+        texts.confirmation(data) + "\n\n🔒 Не указывайте контакты в анкете. Обмен ими доступен после принятия отклика.",
         CreateRequest.confirmation,
         keyboards.confirmation(data.get("mode", "create")),
     )

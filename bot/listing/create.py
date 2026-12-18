@@ -32,7 +32,7 @@ from bot.active_message import reset_flow
 from bot.calendar_view import handle_calendar
 from bot.validators import parse_price
 
-from . import screens, texts
+from . import keyboards, screens, texts
 from .calendar_view import CalendarCallback
 from .callbacks import EquipmentCallback, LocationCallback, RemovePhotoCallback
 from .states import CreateListing
@@ -42,6 +42,7 @@ router = Router()
 
 
 START_MODES = {
+    "lend:listing:schedule": "edit",
     "lend:listing:create": "create",
     "lend:listing:refill": "refill",
     "lend:listing:edit": "edit",
@@ -105,6 +106,10 @@ async def start_creation(
         microdistrict_name=area.name,
         equipment_names=[item.name for item in equipment],
     )
+    if callback.data == "lend:listing:schedule":
+        await state.update_data(before_edit=await state.get_data())
+        await screens.dates(message, state)
+        return
     await screens.confirmation(message, state)
 
 
@@ -125,8 +130,6 @@ EDIT_SCREENS = {
 async def edit_field(callback: CallbackQuery, message: Message, state: FSMContext):
     await callback.answer()
     data = await state.get_data()
-    if data["mode"] != "edit":
-        return
     assert callback.data is not None
     await state.update_data(before_edit=data)
     await EDIT_SCREENS[callback.data](message, state)
@@ -137,7 +140,7 @@ async def next_step(
     state: FSMContext,
     screen: Callable[[Message, FSMContext], Awaitable[None]],
 ):
-    if await state.get_value("mode") == "edit":
+    if await state.get_value("mode") == "edit" or await state.get_value("before_edit"):
         await screens.confirmation(message, state)
     else:
         await screen(message, state)
@@ -423,7 +426,7 @@ async def description_choice(
 
 
 @router.callback_query(
-    CreateListing.confirmation, F.data == "lend:listing:preview_photos"
+    StateFilter(CreateListing.confirmation, CreateListing.photos), F.data == "lend:listing:preview_photos"
 )
 async def preview_photos(callback: CallbackQuery, message: Message, state: FSMContext):
     await callback.answer()
@@ -576,3 +579,22 @@ async def go_back(callback: CallbackQuery, message: Message, state: FSMContext):
         return
     if current in PREVIOUS_STEPS:
         await PREVIOUS_STEPS[current](message, state)
+
+
+@router.callback_query(CreateListing.photos, F.data == "lend:listing:clear")
+async def clear_photos(callback: CallbackQuery, message: Message, state: FSMContext):
+    await callback.answer()
+    await state.update_data(photo_ids=[])
+    await screens.photos(message, state)
+
+
+@router.callback_query(CreateListing.confirmation, F.data == "lend:listing:fields")
+async def fields(callback: CallbackQuery, message: Message):
+    await callback.answer()
+    await message.edit_reply_markup(reply_markup=keyboards.confirmation("preview", ""))
+
+
+@router.callback_query(CreateListing.confirmation, F.data == "lend:listing:preview")
+async def preview(callback: CallbackQuery, message: Message, state: FSMContext):
+    await callback.answer()
+    await screens.confirmation(message, state)

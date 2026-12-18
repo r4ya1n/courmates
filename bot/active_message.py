@@ -70,7 +70,7 @@ async def show_prompt(
 ):
     previous_id = await state.get_value("active_message_id")
 
-    if message.message_id == previous_id:
+    if message.message_id == previous_id and not message.photo:
         await message.edit_text(text, reply_markup=keyboard)
         await state.set_state(step)
         return

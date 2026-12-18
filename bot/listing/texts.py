@@ -9,7 +9,7 @@ from rentals.models import Listing
 from .validators import MAX_DESCRIPTION_LENGTH
 
 EMPTY = """
-📝 <b>Моё объявление</b>
+🚲 <b>Мой байк</b>
 
 У тебя пока нет объявления.
 
@@ -59,7 +59,7 @@ def menu(listing: Listing | None) -> str:
         dates=dates,
         description=listing.description,
     )
-    return f"📝 <b>Моё объявление</b>\n\n{status}\n\n{details}"
+    return f"🚲 <b>Мой байк</b>\n\n{status}\n\n{details}"
 
 
 def photo_caption(text: str) -> str:

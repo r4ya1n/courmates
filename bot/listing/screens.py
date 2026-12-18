@@ -195,12 +195,17 @@ async def description(message: Message, state: FSMContext) -> None:
 
 async def confirmation(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
+    if data["mode"] != "edit" and data.get("photo_ids"):
+        try:
+            await message.answer_photo(data["photo_ids"][0], caption="Обложка")
+        except TelegramBadRequest:
+            await message.answer("Обложка недоступна. Проверьте фотографии.")
     token = token_hex(8)
-    show = send_screen if message.photo else show_prompt
+    show = send_screen if message.photo or data["mode"] != "edit" else show_prompt
     await show(
         message,
         state,
-        texts.confirmation(data),
+        texts.confirmation(data) + "\n\n🔒 Не указывайте контакты в анкете. Обмен ими доступен после принятия отклика.",
         step=CreateListing.confirmation,
         keyboard=keyboards.confirmation(data["mode"], token),
     )

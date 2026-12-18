@@ -21,7 +21,9 @@ def menu(
                 text="Показать полностью", callback_data="lend:listing:details"
             )
         builder.button(text="✏️ Редактировать", callback_data="lend:listing:edit")
-        builder.button(text="🔄 Заполнить заново", callback_data="lend:listing:refill")
+        builder.button(text="📸 Все фотографии", callback_data="lend:listing:album")
+        builder.button(text="📅 Изменить график", callback_data="lend:listing:schedule")
+        builder.button(text="🔄 Пересоздать", callback_data="lend:listing:warn")
         if status == ListingStatus.ACTIVE:
             builder.button(text="⏸ Приостановить", callback_data="lend:listing:pause")
         else:
@@ -106,7 +108,9 @@ def photos(count: int) -> InlineKeyboardMarkup:
             callback_data=RemovePhotoCallback(index=index, count=count),
         )
     if count:
-        builder.button(text="Готово", callback_data="lend:listing:photos_done")
+        builder.button(text="📸 Посмотреть", callback_data="lend:listing:preview_photos")
+        builder.button(text="🗑 Удалить все", callback_data="lend:listing:clear")
+        builder.button(text="Продолжить →", callback_data="lend:listing:photos_done")
     return add_navigation(builder)
 
 
@@ -135,7 +139,7 @@ def confirmation(mode: str, token: str) -> InlineKeyboardMarkup:
     builder.button(
         text="📷 Посмотреть фото", callback_data="lend:listing:preview_photos"
     )
-    if mode == "edit":
+    if mode in ("edit", "preview"):
         for field, label in (
             ("location", "📍 Район и микрорайон"),
             ("bike_model", "🚲 Марка и модель"),
@@ -148,6 +152,9 @@ def confirmation(mode: str, token: str) -> InlineKeyboardMarkup:
             ("description", "💬 Условия аренды"),
         ):
             builder.button(text=label, callback_data=f"lend:listing:edit:{field}")
+        if mode == "preview":
+            builder.button(text="← Назад", callback_data="lend:listing:preview")
+            return builder.adjust(1).as_markup()
         builder.button(
             text="✅ Сохранить изменения", callback_data=f"lend:listing:publish:{token}"
         )
@@ -157,4 +164,5 @@ def confirmation(mode: str, token: str) -> InlineKeyboardMarkup:
         text="Заменить объявление" if mode == "refill" else "Опубликовать",
         callback_data=f"lend:listing:publish:{token}",
     )
+    builder.button(text="✏️ Редактировать", callback_data="lend:listing:fields")
     return add_navigation(builder)
