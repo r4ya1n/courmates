@@ -14,6 +14,7 @@ EMPTY = """
 """.strip()
 
 ERRORS = {
+    exceptions.ListingAlreadyExists: "У тебя уже есть объявление.",
     exceptions.ListingNotFound: "Объявление не найдено.",
     exceptions.ListingAlreadyPaused: "Объявление уже на паузе.",
     exceptions.ListingAlreadyActive: "Объявление уже активно.",
@@ -74,3 +75,35 @@ def menu(listing: Listing | None) -> str:
             text += "…"
 
     return text
+
+
+NO_DISTRICTS = "В Перми пока нет доступных районов. Попробуй обновить список позже."
+DISTRICT_UNAVAILABLE = "Район больше недоступен. Выбери другой."
+
+
+def heading(mode: str, step: int) -> str:
+    title = "🔄 Заполнение заново" if mode == "refill" else "📝 Создание объявления"
+    return f"<b>{title}</b>\n\nШаг {step} из 11"
+
+
+def districts(mode: str) -> str:
+    text = f"{heading(mode, 1)}\n\n📍 <b>В каком районе Перми можно забрать велосипед?</b>"
+    if mode == "refill":
+        text += "\n\nПрежнее объявление сохранится до подтверждения новой анкеты."
+    return text
+
+
+def microdistricts(mode: str, district_name: str) -> str:
+    return f"{heading(mode, 2)}\n\nРайон — {escape(district_name)}\n\n📍 <b>Выбери микрорайон</b>"
+
+
+def bike_model(mode: str, microdistrict_name: str) -> str:
+    return f"""
+{heading(mode, 3)}
+
+📍 {escape(microdistrict_name)}
+
+🚲 <b>Марка и модель велосипеда</b>
+
+Ввод модели пока в разработке.
+""".strip()

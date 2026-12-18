@@ -1,12 +1,16 @@
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import Message
+from aiogram.fsm.context import FSMContext
+from aiogram.types import InlineKeyboardMarkup, Message
 from asgiref.sync import sync_to_async
+from locations.models import Microdistrict
+from locations.services import get_active_districts
 from rentals.choices import ListingStatus
 from rentals.models import Listing
 from rentals.services.listing import get_listing
 from users.models import User
 
 from . import keyboards, texts
+from .states import CreateListing
 
 
 async def menu(message: Message, user: User) -> None:
@@ -16,8 +20,46 @@ async def menu(message: Message, user: User) -> None:
 
 async def render_menu(message: Message, listing: Listing | None) -> None:
     status = ListingStatus(listing.status) if listing else None
+    await _edit(message, texts.menu(listing), keyboards.menu(status))
+
+
+async def _edit(message: Message, text: str, keyboard: InlineKeyboardMarkup) -> None:
     try:
-        await message.edit_text(texts.menu(listing), reply_markup=keyboards.menu(status))
+        await message.edit_text(text, reply_markup=keyboard)
     except TelegramBadRequest as error:
         if "message is not modified" not in error.message:
             raise
+
+
+async def districts(message: Message, state: FSMContext) -> None:
+    items = await sync_to_async(get_active_districts)()
+    mode = await state.get_value("mode", "create")
+    text = texts.districts(mode) if items else texts.NO_DISTRICTS
+    await _edit(message, text, keyboards.districts(items))
+    await state.update_data(
+        district_id=None, microdistrict_id=None, microdistrict_name=None
+    )
+    await state.set_state(CreateListing.district)
+
+
+async def microdistricts(
+    message: Message, state: FSMContext, items: list[Microdistrict]
+) -> None:
+    district = items[0].district
+    mode = await state.get_value("mode", "create")
+    await _edit(
+        message,
+        texts.microdistricts(mode, district.name),
+        keyboards.microdistricts(items),
+    )
+    await state.update_data(
+        district_id=district.pk, microdistrict_id=None, microdistrict_name=None
+    )
+    await state.set_state(CreateListing.microdistrict)
+
+
+async def bike_model(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    text = texts.bike_model(data["mode"], data["microdistrict_name"])
+    await _edit(message, text, keyboards.navigation())
+    await state.set_state(CreateListing.bike_model)

@@ -1,10 +1,12 @@
 from aiogram import F, Router
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 from rentals.exceptions import ListingError
 from rentals.services.listing import activate_listing, pause_listing
 from users.models import User
 
+from bot.active_message import reset_flow
 from bot.texts.lend import IN_DEVELOPMENT
 
 from . import screens, texts
@@ -38,8 +40,15 @@ async def change_status(callback: CallbackQuery, message: Message, user: User):
         await screens.render_menu(message, listing)
 
 
-@router.callback_query(
-    F.data.in_({"lend:listing:create", "lend:listing:edit", "lend:listing:refill"})
-)
+@router.callback_query(F.data == "lend:listing:cancel")
+async def cancel(
+    callback: CallbackQuery, message: Message, user: User, state: FSMContext
+):
+    await reset_flow(state, message.message_id)
+    await callback.answer()
+    await screens.menu(message, user)
+
+
+@router.callback_query(F.data == "lend:listing:edit")
 async def section_in_development(callback: CallbackQuery):
     await callback.answer(IN_DEVELOPMENT)
