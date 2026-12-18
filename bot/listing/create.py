@@ -27,6 +27,7 @@ from rentals.services.validation import (
 )
 from users.models import User
 
+from bot.notifications import notify_matches
 from bot.phone import request_phone
 from bot.active_message import reset_flow
 from bot.calendar_view import handle_calendar
@@ -551,6 +552,8 @@ async def finish(message: Message, user: User, state: FSMContext, answer):
         else "✅ Объявление опубликовано!"
     )
     await screens.render_menu(message, listing, state)
+    if data["mode"] != "edit":
+        await notify_matches(message.bot, listing)
 
 
 PREVIOUS_STEPS = {

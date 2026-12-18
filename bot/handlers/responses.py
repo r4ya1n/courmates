@@ -7,6 +7,7 @@ from django.utils import timezone
 from rentals.services.responses import ResponseError, change, inbox
 from rentals.services.search import match
 
+from bot.notifications import notify_response
 from bot.active_message import callback_message, reset_flow
 from bot.handlers.search import screen
 from bot.keyboards.market import buttons
@@ -100,6 +101,7 @@ async def act(callback, message, state, user):
         return
     await callback.answer(item.get_status_display())
     if action == "accept":
+        await notify_response(message.bot, item)
         text, rows = contacts(item, role)
         await screen(message, state, "🤝 Отклик принят!" + text, [*rows, ("← Назад", role + ":responses")])
     else:

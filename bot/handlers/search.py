@@ -8,6 +8,7 @@ from django.utils import timezone
 from rentals.models import Listing
 from rentals.services.search import current_days, record_view, search
 
+from bot.notifications import notify_response
 from bot.active_message import callback_message, reset_flow
 from bot.keyboards.market import buttons, card_buttons
 from bot.listing.screens import preview_photos
@@ -179,6 +180,7 @@ async def respond(callback, message, user, state):
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("✅ Отклик отправлен")
+    await notify_response(message.bot, item)
     card.pending = True
     active = message.message_id == await state.get_value("active_message_id")
     if active:

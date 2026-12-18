@@ -34,3 +34,24 @@ class SearchTests(ListingTestCase):
         self.assertEqual(search(self.other)[1][0].group, 2)
         pause_listing(user=self.user)
         self.assertFalse(search(self.other)[1])
+
+
+class NotificationTests(ListingTestCase):
+    def test_only_new_unseen_delivery_for_opted_in_user(self):
+        from rentals.services.notifications import recipients
+        from rentals.models import ListingEvent
+
+        self.other.telegram_id = 123
+        self.other.save()
+        create_rental_request(user=self.other, microdistrict=self.area,
+                              preferred_price=400, max_price=500, dates=[self.today])
+        listing = create_listing(**self.data)
+        self.assertEqual(recipients(listing)[0][0], self.other)
+        self.other.notify_matches = False
+        self.other.save()
+        self.assertFalse(recipients(listing))
+        self.other.notify_matches = True
+        self.other.save()
+        ListingEvent.objects.create(user=self.other, listing=listing, publication=1, kind="match")
+        self.assertFalse(recipients(listing))
+        self.assertFalse(search(self.other)[1][0].viewed)
