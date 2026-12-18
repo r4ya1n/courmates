@@ -1,3 +1,4 @@
+from rentals.models import ListingEvent, SearchVisit
 from django.contrib import admin
 
 from .models import (
@@ -141,3 +142,5 @@ class ResponseAdmin(admin.ModelAdmin):
         "listing__owner",
         "rental_request__author",
     )
+
+admin.site.register([ListingEvent, SearchVisit])
