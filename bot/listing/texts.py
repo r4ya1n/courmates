@@ -14,6 +14,9 @@ EMPTY = """
 """.strip()
 
 ERRORS = {
+    exceptions.InvalidBikeModel: "Напиши марку и модель велосипеда текстом до 100 символов.",
+    exceptions.InvalidBatteryCount: "Укажи количество целым числом больше нуля. Например, 2.",
+    exceptions.InvalidBatteryCapacity: "Укажи ёмкость текстом до 100 символов. Например, 30 + 45 А·ч.",
     exceptions.ListingAlreadyExists: "У тебя уже есть объявление.",
     exceptions.ListingNotFound: "Объявление не найдено.",
     exceptions.ListingAlreadyPaused: "Объявление уже на паузе.",
@@ -87,7 +90,9 @@ def heading(mode: str, step: int) -> str:
 
 
 def districts(mode: str) -> str:
-    text = f"{heading(mode, 1)}\n\n📍 <b>В каком районе Перми можно забрать велосипед?</b>"
+    text = (
+        f"{heading(mode, 1)}\n\n📍 <b>В каком районе Перми можно забрать велосипед?</b>"
+    )
     if mode == "refill":
         text += "\n\nПрежнее объявление сохранится до подтверждения новой анкеты."
     return text
@@ -105,5 +110,41 @@ def bike_model(mode: str, microdistrict_name: str) -> str:
 
 🚲 <b>Марка и модель велосипеда</b>
 
-Ввод модели пока в разработке.
+Напиши марку и модель одним сообщением. Например, Minako V8.
+""".strip()
+
+
+def battery_count(mode: str, model: str) -> str:
+    return f"""
+{heading(mode, 4)}
+
+🚲 {escape(model)}
+
+🔋 <b>Сколько аккумуляторов ты отдаёшь вместе с велосипедом?</b>
+
+Отправь число. Например, 2.
+""".strip()
+
+
+def battery_capacity(mode: str, count: int) -> str:
+    return f"""
+{heading(mode, 5)}
+
+🔋 Количество аккумуляторов — {count}
+
+<b>Какая у них ёмкость?</b>
+
+Напиши одним сообщением. Например, 60 А·ч, 2 по 30 А·ч или 30 + 45 А·ч.
+""".strip()
+
+
+def equipment(mode: str, capacity: str) -> str:
+    return f"""
+{heading(mode, 6)}
+
+🔋 Ёмкость — {escape(capacity)}
+
+🧰 <b>Комплектация</b>
+
+Выбор комплектации пока в разработке.
 """.strip()

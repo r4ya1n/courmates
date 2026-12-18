@@ -59,3 +59,20 @@ async def callback_message(callback: CallbackQuery):
         return {"message": callback.message}
     await callback.answer()
     return False
+
+
+async def show_prompt(
+    message: Message,
+    state: FSMContext,
+    text: str,
+    step: State,
+    keyboard: InlineKeyboardMarkup,
+):
+    previous_id = await state.get_value("active_message_id")
+
+    if message.message_id == previous_id:
+        await message.edit_text(text, reply_markup=keyboard)
+        await state.set_state(step)
+        return
+
+    await send_screen(message, state, text, keyboard, step)

@@ -3,8 +3,7 @@ from html import escape
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State
-from aiogram.types import InlineKeyboardMarkup, Message
+from aiogram.types import Message
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 from locations.models import District, Microdistrict
@@ -13,7 +12,7 @@ from rentals.choices import RentalRequestStatus
 from rentals.services.rental_request import get_rental_request
 from users.models import User
 
-from bot.active_message import send_screen
+from bot.active_message import show_prompt
 
 from . import keyboards, texts
 from .calendar_view import calendar_keyboard, week_start
@@ -140,20 +139,3 @@ async def confirmation(message: Message, state: FSMContext):
         CreateRequest.confirmation,
         keyboards.confirmation(data.get("mode", "create")),
     )
-
-
-async def show_prompt(
-    message: Message,
-    state: FSMContext,
-    text: str,
-    step: State,
-    keyboard: InlineKeyboardMarkup,
-):
-    previous_id = await state.get_value("active_message_id")
-
-    if message.message_id == previous_id:
-        await message.edit_text(text, reply_markup=keyboard)
-        await state.set_state(step)
-        return
-
-    await send_screen(message, state, text, keyboard, step)

@@ -6,6 +6,7 @@ from asgiref.sync import sync_to_async
 from locations.services import get_active_microdistricts
 from rentals import exceptions
 from rentals.services.listing import get_listing
+from rentals.services.validation import validate_battery_capacity, validate_bike_model
 from users.models import User
 
 from bot.active_message import reset_flow
@@ -13,6 +14,7 @@ from bot.active_message import reset_flow
 from . import screens, texts
 from .callbacks import LocationCallback
 from .states import CreateListing
+from .validators import parse_battery_count
 
 router = Router()
 
@@ -109,3 +111,53 @@ async def back_to_microdistricts(
 
     await callback.answer()
     await screens.microdistricts(message, state, items)
+
+
+@router.message(CreateListing.bike_model)
+async def set_bike_model(message: Message, state: FSMContext):
+    try:
+        model = validate_bike_model(message.text)
+    except exceptions.InvalidBikeModel:
+        await message.answer(texts.ERRORS[exceptions.InvalidBikeModel])
+        return
+
+    await state.update_data(bike_model=model)
+    await screens.battery_count(message, state)
+
+
+@router.message(CreateListing.battery_count)
+async def set_battery_count(message: Message, state: FSMContext):
+    try:
+        count = parse_battery_count(message.text)
+    except exceptions.InvalidBatteryCount:
+        await message.answer(texts.ERRORS[exceptions.InvalidBatteryCount])
+        return
+
+    await state.update_data(battery_count=count)
+    await screens.battery_capacity(message, state)
+
+
+@router.message(CreateListing.battery_capacity)
+async def set_battery_capacity(message: Message, state: FSMContext):
+    try:
+        capacity = validate_battery_capacity(message.text)
+    except exceptions.InvalidBatteryCapacity:
+        await message.answer(texts.ERRORS[exceptions.InvalidBatteryCapacity])
+        return
+
+    await state.update_data(battery_capacity=capacity)
+    await screens.equipment(message, state)
+
+
+PREVIOUS_STEPS = {
+    CreateListing.battery_count.state: screens.bike_model,
+    CreateListing.battery_capacity.state: screens.battery_count,
+    CreateListing.equipment.state: screens.battery_capacity,
+}
+
+
+@router.callback_query(StateFilter(*PREVIOUS_STEPS), F.data == "lend:listing:back")
+async def go_back(callback: CallbackQuery, message: Message, state: FSMContext):
+    await callback.answer()
+    previous = PREVIOUS_STEPS[await state.get_state()]
+    await previous(message, state)

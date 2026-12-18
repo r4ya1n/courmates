@@ -9,6 +9,8 @@ from rentals.models import Listing
 from rentals.services.listing import get_listing
 from users.models import User
 
+from bot.active_message import show_prompt
+
 from . import keyboards, texts
 from .states import CreateListing
 
@@ -63,3 +65,27 @@ async def bike_model(message: Message, state: FSMContext) -> None:
     text = texts.bike_model(data["mode"], data["microdistrict_name"])
     await _edit(message, text, keyboards.navigation())
     await state.set_state(CreateListing.bike_model)
+
+
+async def battery_count(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    text = texts.battery_count(data["mode"], data["bike_model"])
+    await show_prompt(
+        message, state, text, CreateListing.battery_count, keyboards.navigation()
+    )
+
+
+async def battery_capacity(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    text = texts.battery_capacity(data["mode"], data["battery_count"])
+    await show_prompt(
+        message, state, text, CreateListing.battery_capacity, keyboards.navigation()
+    )
+
+
+async def equipment(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    text = texts.equipment(data["mode"], data["battery_capacity"])
+    await show_prompt(
+        message, state, text, CreateListing.equipment, keyboards.navigation()
+    )
