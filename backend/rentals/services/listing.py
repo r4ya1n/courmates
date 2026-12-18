@@ -13,6 +13,7 @@ from rentals.choices import ListingStatus, ResponseStatus
 from rentals.models import Listing, ListingDate, Response
 
 from .equipment import validate_equipment_ids
+from .expiry import expire_pending
 from .validation import (
     validate_battery_capacity,
     validate_battery_count,
@@ -193,6 +194,7 @@ def update_listing(
     if "equipment_ids" in changes:
         listing.equipment.set(validate_equipment_ids(changes["equipment_ids"]))
     if "dates" in changes:
+        expire_pending(listing=listing)
         dates = validate_dates(changes["dates"])
         ListingDate.objects.filter(listing=listing).delete()
         _create_listing_dates(listing=listing, dates=dates)

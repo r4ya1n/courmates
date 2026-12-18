@@ -8,6 +8,7 @@ from rentals import exceptions
 from rentals.choices import RentalRequestStatus
 from rentals.models import RentalRequest, RentalRequestDate
 
+from .expiry import expire_pending
 from .validation import validate_dates, validate_microdistrict, validate_price
 
 
@@ -153,6 +154,7 @@ def update_rental_request(
         ]
     )
 
+    expire_pending(rental_request=rental_request)
     rental_request.required_dates.all().delete()
 
     _create_rental_request_dates(
