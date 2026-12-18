@@ -7,7 +7,6 @@ from rentals.services.listing import activate_listing, get_listing, pause_listin
 from users.models import User
 
 from bot.active_message import reset_flow
-from bot.texts.lend import IN_DEVELOPMENT
 
 from . import screens, texts
 
@@ -60,8 +59,3 @@ async def cancel(
     await reset_flow(state, message.message_id)
     await callback.answer()
     await screens.menu(message, user, state)
-
-
-@router.callback_query(F.data == "lend:listing:edit")
-async def section_in_development(callback: CallbackQuery):
-    await callback.answer(IN_DEVELOPMENT)

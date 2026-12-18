@@ -72,12 +72,11 @@ async def districts(message: Message, state: FSMContext) -> None:
     items = await sync_to_async(get_active_districts)()
     mode = await state.get_value("mode", "create")
     text = texts.districts(mode) if items else texts.NO_DISTRICTS
+    keyboard = keyboards.districts(items, back=mode == "edit")
     if message.photo:
-        await send_screen(
-            message, state, text, keyboards.districts(items), CreateListing.district
-        )
+        await send_screen(message, state, text, keyboard, CreateListing.district)
     else:
-        await _edit(message, text, keyboards.districts(items))
+        await _edit(message, text, keyboard)
         await state.set_state(CreateListing.district)
     await state.update_data(
         district_id=None, microdistrict_id=None, microdistrict_name=None
@@ -197,14 +196,15 @@ async def description(message: Message, state: FSMContext) -> None:
 async def confirmation(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     token = token_hex(8)
-    await show_prompt(
+    show = send_screen if message.photo else show_prompt
+    await show(
         message,
         state,
         texts.confirmation(data),
-        CreateListing.confirmation,
-        keyboards.confirmation(data["mode"], token),
+        step=CreateListing.confirmation,
+        keyboard=keyboards.confirmation(data["mode"], token),
     )
-    await state.update_data(confirmation_token=token)
+    await state.update_data(confirmation_token=token, before_edit=None)
 
 
 async def preview_photos(message: Message, photo_ids: list[str]) -> None:

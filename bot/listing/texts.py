@@ -121,6 +121,8 @@ DISTRICT_UNAVAILABLE = "Район больше недоступен. Выбер
 
 
 def heading(mode: str, step: int) -> str:
+    if mode == "edit":
+        return "✏️ <b>Редактирование объявления</b>"
     title = "🔄 Заполнение заново" if mode == "refill" else "📝 Создание объявления"
     return f"<b>{title}</b>\n\nШаг {step} из 11"
 
@@ -291,6 +293,11 @@ def confirmation(data: dict) -> str:
         dates=[date.fromisoformat(day) for day in data["dates"]],
         description=data.get("description", ""),
     )
+    if data["mode"] == "edit":
+        return (
+            f"{heading('edit', 11)}\n\n{details}\n\nВыбери поле или сохрани изменения."
+        )
+
     note = "Объявление ещё не опубликовано."
     if data["mode"] == "refill":
         note = (

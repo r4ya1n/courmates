@@ -42,7 +42,7 @@ def add_navigation(
     return builder.as_markup()
 
 
-def districts(items: list[District]) -> InlineKeyboardMarkup:
+def districts(items: list[District], *, back: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if not items:
         builder.button(text="Обновить", callback_data="lend:listing:refresh")
@@ -50,7 +50,7 @@ def districts(items: list[District]) -> InlineKeyboardMarkup:
         builder.button(
             text=item.name, callback_data=LocationCallback(kind="district", id=item.pk)
         )
-    return add_navigation(builder, back=False)
+    return add_navigation(builder, back=back)
 
 
 def microdistricts(items: list[Microdistrict]) -> InlineKeyboardMarkup:
@@ -135,6 +135,24 @@ def confirmation(mode: str, token: str) -> InlineKeyboardMarkup:
     builder.button(
         text="📷 Посмотреть фото", callback_data="lend:listing:preview_photos"
     )
+    if mode == "edit":
+        for field, label in (
+            ("location", "📍 Район и микрорайон"),
+            ("bike_model", "🚲 Марка и модель"),
+            ("battery_count", "🔋 Количество аккумуляторов"),
+            ("battery_capacity", "🔋 Ёмкость аккумуляторов"),
+            ("equipment", "🧰 Комплектация"),
+            ("photos", "📷 Фотографии"),
+            ("price_per_day", "💰 Стоимость за день"),
+            ("dates", "📅 Свободные даты"),
+            ("description", "💬 Условия аренды"),
+        ):
+            builder.button(text=label, callback_data=f"lend:listing:edit:{field}")
+        builder.button(
+            text="✅ Сохранить изменения", callback_data=f"lend:listing:publish:{token}"
+        )
+        return add_navigation(builder, back=False)
+
     builder.button(
         text="Заменить объявление" if mode == "refill" else "Опубликовать",
         callback_data=f"lend:listing:publish:{token}",

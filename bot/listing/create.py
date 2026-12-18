@@ -7,6 +7,7 @@ from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
+from django.utils import timezone
 from locations.models import Microdistrict
 from locations.services import get_active_microdistricts
 from rentals import exceptions
@@ -17,6 +18,7 @@ from rentals.services.listing import (
     create_listing,
     get_listing,
     recreate_listing,
+    update_listing,
 )
 from rentals.services.validation import (
     validate_battery_capacity,
@@ -38,17 +40,26 @@ from .validators import MAX_DESCRIPTION_LENGTH, parse_battery_count
 router = Router()
 
 
-@router.callback_query(
-    StateFilter(None), F.data.in_({"lend:listing:create", "lend:listing:refill"})
-)
+START_MODES = {
+    "lend:listing:create": "create",
+    "lend:listing:refill": "refill",
+    "lend:listing:edit": "edit",
+}
+
+
+@router.callback_query(StateFilter(None), F.data.in_(START_MODES))
 async def start_creation(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
 ):
-    refill = callback.data == "lend:listing:refill"
+    assert callback.data is not None
+    mode = START_MODES[callback.data]
     listing = await sync_to_async(get_listing)(user=user)
-    if refill != (listing is not None):
+    needs_listing = mode != "create"
+    if needs_listing != (listing is not None):
         error = (
-            exceptions.ListingNotFound if refill else exceptions.ListingAlreadyExists
+            exceptions.ListingNotFound
+            if listing is None
+            else exceptions.ListingAlreadyExists
         )
         await callback.answer(texts.ERRORS[error], show_alert=True)
         await screens.render_menu(message, listing, state)
@@ -56,12 +67,79 @@ async def start_creation(
 
     await callback.answer()
     await reset_flow(state, message.message_id)
-    await state.update_data(mode="refill" if refill else "create")
+    await state.update_data(mode=mode)
     if listing is not None:
         await state.update_data(
             listing_id=listing.pk, expected_updated_at=listing.updated_at.isoformat()
         )
-    await screens.districts(message, state)
+    if mode != "edit":
+        await screens.districts(message, state)
+        return
+
+    assert listing is not None
+    area = listing.microdistrict
+    equipment = list(listing.equipment.all())
+    today = timezone.localdate()
+    original = {
+        "microdistrict_id": area.pk,
+        "bike_model": listing.bike_model,
+        "battery_count": listing.battery_count,
+        "battery_capacity": listing.battery_capacity,
+        "equipment_ids": sorted(item.pk for item in equipment),
+        "custom_equipment": listing.custom_equipment,
+        "photo_ids": listing.photo_ids,
+        "price_per_day": listing.price_per_day,
+        "dates": sorted(
+            item.date.isoformat()
+            for item in listing.available_dates.all()
+            if item.date >= today
+        ),
+        "description": listing.description,
+    }
+    await state.update_data(
+        **original,
+        original=original,
+        district_id=area.district_id,
+        district_name=area.district.name,
+        microdistrict_name=area.name,
+        equipment_names=[item.name for item in equipment],
+    )
+    await screens.confirmation(message, state)
+
+
+EDIT_SCREENS = {
+    "lend:listing:edit:location": screens.districts,
+    "lend:listing:edit:bike_model": screens.bike_model,
+    "lend:listing:edit:battery_count": screens.battery_count,
+    "lend:listing:edit:battery_capacity": screens.battery_capacity,
+    "lend:listing:edit:equipment": screens.equipment,
+    "lend:listing:edit:photos": screens.photos,
+    "lend:listing:edit:price_per_day": screens.price_per_day,
+    "lend:listing:edit:dates": screens.dates,
+    "lend:listing:edit:description": screens.description,
+}
+
+
+@router.callback_query(CreateListing.confirmation, F.data.in_(EDIT_SCREENS))
+async def edit_field(callback: CallbackQuery, message: Message, state: FSMContext):
+    await callback.answer()
+    data = await state.get_data()
+    if data["mode"] != "edit":
+        return
+    assert callback.data is not None
+    await state.update_data(before_edit=data)
+    await EDIT_SCREENS[callback.data](message, state)
+
+
+async def next_step(
+    message: Message,
+    state: FSMContext,
+    screen: Callable[[Message, FSMContext], Awaitable[None]],
+):
+    if await state.get_value("mode") == "edit":
+        await screens.confirmation(message, state)
+    else:
+        await screen(message, state)
 
 
 @router.callback_query(CreateListing.district, F.data == "lend:listing:refresh")
@@ -114,7 +192,7 @@ async def select_microdistrict(
 
     await callback.answer()
     await state.update_data(microdistrict_id=item.pk, microdistrict_name=item.name)
-    await screens.bike_model(message, state)
+    await next_step(message, state, screens.bike_model)
 
 
 @router.callback_query(CreateListing.bike_model, F.data == "lend:listing:back")
@@ -122,6 +200,10 @@ async def back_to_microdistricts(
     callback: CallbackQuery, message: Message, state: FSMContext
 ):
     data = await state.get_data()
+    if data.get("before_edit"):
+        await callback.answer()
+        await screens.confirmation(message, state)
+        return
     items = await sync_to_async(get_active_microdistricts)(data["district_id"])
     if not items:
         await callback.answer(texts.DISTRICT_UNAVAILABLE, show_alert=True)
@@ -141,7 +223,7 @@ async def set_bike_model(message: Message, state: FSMContext):
         return
 
     await state.update_data(bike_model=model)
-    await screens.battery_count(message, state)
+    await next_step(message, state, screens.battery_count)
 
 
 @router.message(CreateListing.battery_count)
@@ -153,7 +235,7 @@ async def set_battery_count(message: Message, state: FSMContext):
         return
 
     await state.update_data(battery_count=count)
-    await screens.battery_capacity(message, state)
+    await next_step(message, state, screens.battery_capacity)
 
 
 @router.message(CreateListing.battery_capacity)
@@ -165,7 +247,7 @@ async def set_battery_capacity(message: Message, state: FSMContext):
         return
 
     await state.update_data(battery_capacity=capacity)
-    await screens.equipment(message, state)
+    await next_step(message, state, screens.equipment)
 
 
 @router.callback_query(CreateListing.equipment, EquipmentCallback.filter())
@@ -229,7 +311,7 @@ async def finish_equipment(
 
     await callback.answer()
     await state.update_data(equipment_names=[item.name for item in equipment])
-    await screens.photos(message, state)
+    await next_step(message, state, screens.photos)
 
 
 @router.message(CreateListing.photos)
@@ -277,7 +359,7 @@ async def finish_photos(callback: CallbackQuery, message: Message, state: FSMCon
         return
 
     await callback.answer()
-    await screens.price_per_day(message, state)
+    await next_step(message, state, screens.price_per_day)
 
 
 @router.message(CreateListing.price_per_day)
@@ -288,7 +370,7 @@ async def set_price_per_day(message: Message, state: FSMContext):
         return
 
     await state.update_data(price_per_day=price)
-    await screens.dates(message, state)
+    await next_step(message, state, screens.dates)
 
 
 @router.callback_query(CreateListing.price_per_day, F.data == "lend:listing:keep_price")
@@ -298,7 +380,7 @@ async def keep_price(callback: CallbackQuery, message: Message, state: FSMContex
         return
 
     await callback.answer()
-    await screens.dates(message, state)
+    await next_step(message, state, screens.dates)
 
 
 @router.callback_query(CreateListing.dates, CalendarCallback.filter())
@@ -309,7 +391,7 @@ async def select_dates(
     callback_data: CalendarCallback,
 ):
     if await handle_calendar(callback, message, state, callback_data):
-        await screens.description(message, state)
+        await next_step(message, state, screens.description)
 
 
 @router.message(CreateListing.description)
@@ -348,18 +430,41 @@ async def preview_photos(callback: CallbackQuery, message: Message, state: FSMCo
     try:
         await screens.preview_photos(message, data["photo_ids"])
     except TelegramBadRequest:
-        await message.answer("Не удалось показать фотографии. Проверь их на шаге 7.")
+        await message.answer(
+            "Не удалось показать фотографии. Проверь их в разделе «Фотографии»."
+        )
 
 
-def _publish(user: User, data: dict) -> Listing:
+def _area(data: dict) -> Microdistrict:
     area = Microdistrict.objects.filter(
         pk=data["microdistrict_id"], district_id=data["district_id"]
     ).first()
     if area is None:
         raise exceptions.MicrodistrictUnavailable
+    return area
+
+
+def _publish(user: User, data: dict) -> Listing | None:
+    if data["mode"] == "edit":
+        changes = {
+            key: data[key] for key, old in data["original"].items() if data[key] != old
+        }
+        if not changes:
+            return None
+        if "microdistrict_id" in changes:
+            changes.pop("microdistrict_id")
+            changes["microdistrict"] = _area(data)
+        if "dates" in changes:
+            changes["dates"] = [date.fromisoformat(day) for day in changes["dates"]]
+        return update_listing(
+            user=user,
+            listing_id=data["listing_id"],
+            expected_updated_at=datetime.fromisoformat(data["expected_updated_at"]),
+            **changes,
+        )
 
     form: ListingForm = {
-        "microdistrict": area,
+        "microdistrict": _area(data),
         "bike_model": data["bike_model"],
         "battery_count": data["battery_count"],
         "battery_capacity": data["battery_capacity"],
@@ -403,7 +508,7 @@ async def publish(
         await state.get_state() != CreateListing.confirmation.state
         or not token
         or callback.data != f"lend:listing:publish:{token}"
-        or data.get("mode") not in {"create", "refill"}
+        or data.get("mode") not in START_MODES.values()
     ):
         await callback.answer("Эта кнопка устарела.")
         return
@@ -411,18 +516,28 @@ async def publish(
     try:
         listing = await sync_to_async(_publish)(user, data)
     except exceptions.ListingError as error:
-        text = texts.ERRORS.get(type(error), "Не удалось опубликовать объявление.")
+        text = texts.ERRORS.get(type(error), "Не удалось сохранить объявление.")
         await callback.answer(text, show_alert=True)
         retry = SAVE_ERROR_SCREENS.get(type(error))
         if retry:
+            if data["mode"] == "edit":
+                await state.update_data(before_edit=data)
             await retry(message, state)
             return
         await reset_flow(state, message.message_id)
         await screens.menu(message, user, state)
         return
 
+    if listing is None:
+        await callback.answer("Изменений нет.")
+        return
+
     await reset_flow(state, message.message_id)
-    await callback.answer("✅ Объявление опубликовано!")
+    await callback.answer(
+        "✅ Изменения сохранены!"
+        if data["mode"] == "edit"
+        else "✅ Объявление опубликовано!"
+    )
     await screens.render_menu(message, listing, state)
 
 
@@ -439,8 +554,16 @@ PREVIOUS_STEPS = {
 }
 
 
-@router.callback_query(StateFilter(*PREVIOUS_STEPS), F.data == "lend:listing:back")
+@router.callback_query(
+    StateFilter(CreateListing.district, *PREVIOUS_STEPS), F.data == "lend:listing:back"
+)
 async def go_back(callback: CallbackQuery, message: Message, state: FSMContext):
     await callback.answer()
-    previous = PREVIOUS_STEPS[await state.get_state()]
-    await previous(message, state)
+    current = await state.get_state()
+    before = await state.get_value("before_edit")
+    if before and current != CreateListing.custom_equipment.state:
+        await state.set_data({**before, "active_message_id": message.message_id})
+        await screens.confirmation(message, state)
+        return
+    if current in PREVIOUS_STEPS:
+        await PREVIOUS_STEPS[current](message, state)
