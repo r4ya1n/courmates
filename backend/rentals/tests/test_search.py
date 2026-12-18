@@ -1,0 +1,36 @@
+from django.utils import timezone
+
+from rentals.models import SearchVisit
+from rentals.services.listing import create_listing, pause_listing
+from rentals.services.rental_request import create_rental_request
+from rentals.services.search import distance_points, price_points, record_view, search
+from .test_listing_service import ListingTestCase
+
+
+class SearchTests(ListingTestCase):
+    def test_scoring(self):
+        for km, points in [(1,38),(2,35),(3,30),(5,20),(7,10),(10,5),(10.01,0)]:
+            self.assertEqual(distance_points(km), points)
+        self.assertEqual(distance_points(0, True), 40)
+        self.assertEqual(price_points(500,500,500), 20)
+        self.assertEqual(price_points(501,500,500), 0)
+        self.assertEqual(price_points(550,500,700), 15)
+        self.assertEqual(40 + distance_points(7) + price_points(500,500,700), 70)
+        self.assertEqual(32 + distance_points(.5) + price_points(500,500,700), 90)
+
+    def test_visibility_and_threshold(self):
+        self.data["dates"] = [self.today]
+        listing = create_listing(**self.data)
+        self.assertFalse(search(self.user)[1])
+        self.assertIsNone(search(self.other)[1][0].km)
+        create_rental_request(user=self.other, microdistrict=self.area,
+                              preferred_price=500, max_price=500,
+                              dates=[self.today,self.tomorrow])
+        card = search(self.other)[1][0]
+        self.assertTrue(card.suitable)
+        self.assertEqual(card.score, 80)
+        self.assertFalse(SearchVisit.objects.exists())
+        record_view(self.other, listing, timezone.now())
+        self.assertEqual(search(self.other)[1][0].group, 2)
+        pause_listing(user=self.user)
+        self.assertFalse(search(self.other)[1])
