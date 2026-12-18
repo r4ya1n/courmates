@@ -4,8 +4,8 @@ from django.utils import timezone
 from locations.models import City, District, Microdistrict
 from users.models import User
 
-from rentals.choices import ListingStatus
-from rentals.models import Listing, ListingDate
+from rentals.choices import ListingStatus, ResponseInitiator, ResponseStatus
+from rentals.models import Listing, ListingDate, RentalRequest, Response
 
 
 class ListingConstraintTests(TestCase):
@@ -43,6 +43,44 @@ class ListingConstraintTests(TestCase):
         ListingDate.objects.create(listing=self.listing, date=today)
         with self.assertRaises(IntegrityError), transaction.atomic():
             ListingDate.objects.create(listing=self.listing, date=today)
+
+    def test_only_archived_responses_allow_another_response(self):
+        request = RentalRequest.objects.create(
+            author=User.objects.create_user(username="renter"),
+            microdistrict=self.listing.microdistrict,
+            preferred_price=400,
+            max_price=600,
+        )
+        responses = self.listing.responses.filter(rental_request=request)
+        for initiator in ResponseInitiator:
+            Response.objects.create(
+                listing=self.listing,
+                rental_request=request,
+                initiator=initiator,
+                status=ResponseStatus.ARCHIVED,
+            )
+
+        current = Response.objects.create(
+            listing=self.listing,
+            rental_request=request,
+            initiator=ResponseInitiator.RENTER,
+        )
+        self.assertEqual(responses.count(), 3)
+        for status in (
+            ResponseStatus.PENDING,
+            ResponseStatus.ACCEPTED,
+            ResponseStatus.REJECTED,
+            ResponseStatus.CANCELLED,
+        ):
+            with self.subTest(status=status):
+                current.status = status
+                current.save(update_fields=["status"])
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Response.objects.create(
+                        listing=self.listing,
+                        rental_request=request,
+                        initiator=ResponseInitiator.OWNER,
+                    )
 
     def test_invalid_listing_fields(self):
         for changes in (

@@ -59,7 +59,8 @@ class Response(models.Model):
         constraints = (
             models.UniqueConstraint(
                 fields=["listing", "rental_request"],
-                name="unique_listing_rental_request_response",
+                condition=~models.Q(status=ResponseStatus.ARCHIVED),
+                name="unique_non_archived_response_per_pair",
             ),
         )
 

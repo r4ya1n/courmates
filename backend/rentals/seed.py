@@ -311,7 +311,7 @@ with transaction.atomic():
     # Загрузка откликов
 
     for listing, request, initiator, status, message in responses_data:
-        Response.objects.update_or_create(
+        Response.objects.exclude(status=ResponseStatus.ARCHIVED).update_or_create(
             listing=listings[listing],
             rental_request=requests[request],
             defaults={
