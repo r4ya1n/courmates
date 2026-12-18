@@ -1,6 +1,8 @@
+from secrets import token_hex
+
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
-from aiogram.types import InlineKeyboardMarkup, Message
+from aiogram.types import InlineKeyboardMarkup, InputMediaPhoto, Message
 from asgiref.sync import sync_to_async
 from locations.models import Microdistrict
 from locations.services import get_active_districts
@@ -10,7 +12,7 @@ from rentals.services.equipment import get_active_equipment
 from rentals.services.listing import get_listing
 from users.models import User
 
-from bot.active_message import show_prompt
+from bot.active_message import send_screen, show_prompt
 from bot.calendar_view import show_calendar
 
 from . import keyboards, texts
@@ -18,14 +20,44 @@ from .calendar_view import CalendarCallback
 from .states import CreateListing
 
 
-async def menu(message: Message, user: User) -> None:
+async def menu(message: Message, user: User, state: FSMContext) -> None:
     listing = await sync_to_async(get_listing)(user=user)
-    await render_menu(message, listing)
+    await render_menu(message, listing, state)
 
 
-async def render_menu(message: Message, listing: Listing | None) -> None:
+async def render_menu(
+    message: Message,
+    listing: Listing | None,
+    state: FSMContext,
+    *,
+    show_photo: bool = True,
+) -> None:
     status = ListingStatus(listing.status) if listing else None
-    await _edit(message, texts.menu(listing), keyboards.menu(status))
+    text = texts.menu(listing)
+    photos = listing.photo_ids if listing else []
+    cover = photos[0] if isinstance(photos, list) and photos else None
+
+    if show_photo and isinstance(cover, str) and cover.strip():
+        caption = texts.photo_caption(text)
+        keyboard = keyboards.menu(status, truncated=caption != text)
+        try:
+            if message.photo and message.photo[-1].file_id == cover:
+                await message.edit_caption(caption=caption, reply_markup=keyboard)
+            else:
+                await message.edit_media(
+                    media=InputMediaPhoto(media=cover, caption=caption),
+                    reply_markup=keyboard,
+                )
+            return
+        except TelegramBadRequest as error:
+            if "message is not modified" in error.message:
+                return
+            # A saved Telegram file_id may no longer be valid for this bot.
+
+    if message.photo:
+        await send_screen(message, state, text, keyboards.menu(status), step=None)
+    else:
+        await _edit(message, text, keyboards.menu(status))
 
 
 async def _edit(message: Message, text: str, keyboard: InlineKeyboardMarkup) -> None:
@@ -40,11 +72,16 @@ async def districts(message: Message, state: FSMContext) -> None:
     items = await sync_to_async(get_active_districts)()
     mode = await state.get_value("mode", "create")
     text = texts.districts(mode) if items else texts.NO_DISTRICTS
-    await _edit(message, text, keyboards.districts(items))
+    if message.photo:
+        await send_screen(
+            message, state, text, keyboards.districts(items), CreateListing.district
+        )
+    else:
+        await _edit(message, text, keyboards.districts(items))
+        await state.set_state(CreateListing.district)
     await state.update_data(
         district_id=None, microdistrict_id=None, microdistrict_name=None
     )
-    await state.set_state(CreateListing.district)
 
 
 async def microdistricts(
@@ -58,7 +95,10 @@ async def microdistricts(
         keyboards.microdistricts(items),
     )
     await state.update_data(
-        district_id=district.pk, microdistrict_id=None, microdistrict_name=None
+        district_id=district.pk,
+        district_name=district.name,
+        microdistrict_id=None,
+        microdistrict_name=None,
     )
     await state.set_state(CreateListing.microdistrict)
 
@@ -156,7 +196,24 @@ async def description(message: Message, state: FSMContext) -> None:
 
 async def confirmation(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
-    text = texts.confirmation(data["mode"], data.get("description", ""))
+    token = token_hex(8)
     await show_prompt(
-        message, state, text, CreateListing.confirmation, keyboards.navigation()
+        message,
+        state,
+        texts.confirmation(data),
+        CreateListing.confirmation,
+        keyboards.confirmation(data["mode"], token),
+    )
+    await state.update_data(confirmation_token=token)
+
+
+async def preview_photos(message: Message, photo_ids: list[str]) -> None:
+    if len(photo_ids) == 1:
+        await message.answer_photo(photo_ids[0], caption="Обложка")
+        return
+    await message.answer_media_group(
+        media=[
+            InputMediaPhoto(media=file_id, caption="Обложка" if index == 0 else None)
+            for index, file_id in enumerate(photo_ids)
+        ]
     )

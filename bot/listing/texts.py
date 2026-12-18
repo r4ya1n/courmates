@@ -1,4 +1,5 @@
-from html import escape
+from datetime import date
+from html import escape, unescape
 
 from django.utils import timezone
 from rentals import exceptions
@@ -16,6 +17,11 @@ EMPTY = """
 """.strip()
 
 ERRORS = {
+    exceptions.StaleListing: "Объявление уже изменилось. Открой его и проверь актуальные данные.",
+    exceptions.PastDates: "Часть дат уже прошла. Проверь график.",
+    exceptions.NonPositivePrice: "Укажи стоимость больше нуля.",
+    exceptions.InvalidPhotoIds: "Добавь от одной до пяти фотографий.",
+    exceptions.EquipmentUnavailable: "Комплектация изменилась. Проверь выбор.",
     exceptions.InvalidBikeModel: "Напиши марку и модель велосипеда текстом до 100 символов.",
     exceptions.InvalidBatteryCount: "Укажи количество целым числом больше нуля. Например, 2.",
     exceptions.InvalidBatteryCapacity: "Укажи ёмкость текстом до 100 символов. Например, 30 + 45 А·ч.",
@@ -40,33 +46,61 @@ def menu(listing: Listing | None) -> str:
     area = listing.microdistrict
     today = timezone.localdate()
     dates = [item.date for item in listing.available_dates.all() if item.date >= today]
+    details = _details(
+        district=area.district.name,
+        microdistrict=area.name,
+        model=listing.bike_model,
+        price=listing.price_per_day,
+        count=listing.battery_count,
+        capacity=listing.battery_capacity,
+        photos=len(listing.photo_ids) if isinstance(listing.photo_ids, list) else 0,
+        equipment=[item.name for item in listing.equipment.all()],
+        custom=listing.custom_equipment,
+        dates=dates,
+        description=listing.description,
+    )
+    return f"📝 <b>Моё объявление</b>\n\n{status}\n\n{details}"
+
+
+def photo_caption(text: str) -> str:
+    plain = unescape(text.replace("<b>", "").replace("</b>", ""))
+    if len(plain) <= 1024:
+        return text
+    return escape(plain[:1023].rstrip()) + "…"
+
+
+def _details(
+    *,
+    district: str,
+    microdistrict: str,
+    model: str,
+    price: int,
+    count: int,
+    capacity: str,
+    photos: int,
+    equipment: list[str],
+    custom: str,
+    dates: list[date],
+    description: str,
+) -> str:
     days = ", ".join(day.strftime("%d.%m.%Y") for day in dates[:30])
     if len(dates) > 30:
         days += f" и ещё {len(dates) - 30}"
 
-    equipment = [item.name for item in listing.equipment.all()]
-    if listing.custom_equipment:
-        equipment.append(listing.custom_equipment)
-    photos = len(listing.photo_ids) if isinstance(listing.photo_ids, list) else 0
-
     text = f"""
-📝 <b>Моё объявление</b>
-
-{status}
-
-🚲 <b>{escape(listing.bike_model)}</b>
-📍 {escape(area.district.name)}, {escape(area.name)}
-💰 {listing.price_per_day} ₽ в день
+🚲 <b>{escape(model)}</b>
+📍 {escape(district)}, {escape(microdistrict)}
+💰 {price} ₽ в день
 
 🔋 <b>Аккумуляторы</b>
-Количество — {listing.battery_count}
-Ёмкость — {escape(listing.battery_capacity)}
+Количество — {count}
+Ёмкость — {escape(capacity)}
 
 📷 Фотографий — {photos}
 """.strip()
 
-    if equipment:
-        items = ", ".join(equipment)
+    if equipment or custom:
+        items = ", ".join([*equipment, custom] if custom else equipment)
         text += f"\n\n🧰 <b>Комплектация</b>\n{escape(items[:800])}"
         if len(items) > 800:
             text += "…"
@@ -74,9 +108,9 @@ def menu(listing: Listing | None) -> str:
     text += "\n\n📅 <b>Свободные даты</b>\n"
     text += days or "Свободных дат нет. Обнови график."
 
-    if listing.description:
-        text += f"\n\n💬 <b>Условия аренды</b>\n{escape(listing.description[:1500])}"
-        if len(listing.description) > 1500:
+    if description:
+        text += f"\n\n💬 <b>Условия аренды</b>\n{escape(description[:1500])}"
+        if len(description) > 1500:
             text += "…"
 
     return text
@@ -243,12 +277,32 @@ def description(mode: str, saved: str) -> str:
     return f"{text}\n\nЕсли условий нет, нажми «Пропустить»."
 
 
-def confirmation(mode: str, description: str) -> str:
+def confirmation(data: dict) -> str:
+    details = _details(
+        district=data["district_name"],
+        microdistrict=data["microdistrict_name"],
+        model=data["bike_model"],
+        price=data["price_per_day"],
+        count=data["battery_count"],
+        capacity=data["battery_capacity"],
+        photos=len(data["photo_ids"]),
+        equipment=data["equipment_names"],
+        custom=data.get("custom_equipment", ""),
+        dates=[date.fromisoformat(day) for day in data["dates"]],
+        description=data.get("description", ""),
+    )
+    note = "Объявление ещё не опубликовано."
+    if data["mode"] == "refill":
+        note = (
+            "Новая анкета заменит прежнюю. Объявление станет активным. "
+            "Ожидающие отклики уйдут в архив, принятые сохранятся."
+        )
     return f"""
-{heading(mode, 11)}
+{heading(data["mode"], 11)}
 
-💬 <b>Условия аренды</b>
-{escape(description) or "Не указаны"}
+<b>Проверь объявление</b>
 
-Предпросмотр и публикация пока в разработке.
+{details}
+
+{note}
 """.strip()

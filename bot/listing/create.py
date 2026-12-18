@@ -1,14 +1,23 @@
 from collections.abc import Awaitable, Callable
+from datetime import date, datetime
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
+from locations.models import Microdistrict
 from locations.services import get_active_microdistricts
 from rentals import exceptions
+from rentals.models import Listing
 from rentals.services.equipment import get_active_equipment, validate_equipment_ids
-from rentals.services.listing import get_listing
+from rentals.services.listing import (
+    ListingForm,
+    create_listing,
+    get_listing,
+    recreate_listing,
+)
 from rentals.services.validation import (
     validate_battery_capacity,
     validate_bike_model,
@@ -42,7 +51,7 @@ async def start_creation(
             exceptions.ListingNotFound if refill else exceptions.ListingAlreadyExists
         )
         await callback.answer(texts.ERRORS[error], show_alert=True)
-        await screens.render_menu(message, listing)
+        await screens.render_menu(message, listing, state)
         return
 
     await callback.answer()
@@ -212,13 +221,14 @@ async def finish_equipment(
 ):
     selected = await state.get_value("equipment_ids", [])
     try:
-        await sync_to_async(validate_equipment_ids)(selected)
+        equipment = await sync_to_async(validate_equipment_ids)(selected)
     except exceptions.EquipmentUnavailable:
         await callback.answer(texts.EQUIPMENT_UNAVAILABLE, show_alert=True)
         await screens.equipment(message, state)
         return
 
     await callback.answer()
+    await state.update_data(equipment_names=[item.name for item in equipment])
     await screens.photos(message, state)
 
 
@@ -327,6 +337,93 @@ async def description_choice(
     if callback.data == "lend:listing:skip":
         await state.update_data(description="")
     await screens.confirmation(message, state)
+
+
+@router.callback_query(
+    CreateListing.confirmation, F.data == "lend:listing:preview_photos"
+)
+async def preview_photos(callback: CallbackQuery, message: Message, state: FSMContext):
+    await callback.answer()
+    data = await state.get_data()
+    try:
+        await screens.preview_photos(message, data["photo_ids"])
+    except TelegramBadRequest:
+        await message.answer("Не удалось показать фотографии. Проверь их на шаге 7.")
+
+
+def _publish(user: User, data: dict) -> Listing:
+    area = Microdistrict.objects.filter(
+        pk=data["microdistrict_id"], district_id=data["district_id"]
+    ).first()
+    if area is None:
+        raise exceptions.MicrodistrictUnavailable
+
+    form: ListingForm = {
+        "microdistrict": area,
+        "bike_model": data["bike_model"],
+        "battery_count": data["battery_count"],
+        "battery_capacity": data["battery_capacity"],
+        "equipment_ids": data["equipment_ids"],
+        "custom_equipment": data.get("custom_equipment", ""),
+        "photo_ids": data["photo_ids"],
+        "price_per_day": data["price_per_day"],
+        "dates": [date.fromisoformat(day) for day in data["dates"]],
+        "description": data.get("description", ""),
+    }
+    if data["mode"] == "refill":
+        return recreate_listing(
+            user=user,
+            listing_id=data["listing_id"],
+            expected_updated_at=datetime.fromisoformat(data["expected_updated_at"]),
+            **form,
+        )
+    return create_listing(user=user, **form)
+
+
+SAVE_ERROR_SCREENS = {
+    exceptions.MicrodistrictUnavailable: screens.districts,
+    exceptions.InvalidBikeModel: screens.bike_model,
+    exceptions.InvalidBatteryCount: screens.battery_count,
+    exceptions.InvalidBatteryCapacity: screens.battery_capacity,
+    exceptions.EquipmentUnavailable: screens.equipment,
+    exceptions.InvalidPhotoIds: screens.photos,
+    exceptions.NonPositivePrice: screens.price_per_day,
+    exceptions.MissingDates: screens.dates,
+    exceptions.PastDates: screens.dates,
+}
+
+
+@router.callback_query(F.data.startswith("lend:listing:publish:"))
+async def publish(
+    callback: CallbackQuery, message: Message, user: User, state: FSMContext
+):
+    data = await state.get_data()
+    token = data.get("confirmation_token")
+    if (
+        await state.get_state() != CreateListing.confirmation.state
+        or not token
+        or callback.data != f"lend:listing:publish:{token}"
+        or data.get("mode") not in {"create", "refill"}
+    ):
+        await callback.answer("Эта кнопка устарела.")
+        return
+
+    try:
+        listing = await sync_to_async(_publish)(user, data)
+    except exceptions.ListingError as error:
+        text = texts.ERRORS.get(type(error), "Не удалось опубликовать объявление.")
+        await callback.answer(text, show_alert=True)
+        retry = SAVE_ERROR_SCREENS.get(type(error))
+        if retry:
+            await retry(message, state)
+            return
+        await reset_flow(state, message.message_id)
+        await screens.menu(message, user, state)
+        return
+
+    await reset_flow(state, message.message_id)
+    await callback.answer("✅ Объявление опубликовано!")
+    await screens.render_menu(message, listing, state)
 
 
 PREVIOUS_STEPS = {

@@ -7,13 +7,19 @@ from rentals.models import Equipment
 from .callbacks import EquipmentCallback, LocationCallback, RemovePhotoCallback
 
 
-def menu(status: ListingStatus | None) -> InlineKeyboardMarkup:
+def menu(
+    status: ListingStatus | None, *, truncated: bool = False
+) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if status is None:
         builder.button(
             text="➕ Создать объявление", callback_data="lend:listing:create"
         )
     else:
+        if truncated:
+            builder.button(
+                text="Показать полностью", callback_data="lend:listing:details"
+            )
         builder.button(text="✏️ Редактировать", callback_data="lend:listing:edit")
         builder.button(text="🔄 Заполнить заново", callback_data="lend:listing:refill")
         if status == ListingStatus.ACTIVE:
@@ -107,7 +113,9 @@ def photos(count: int) -> InlineKeyboardMarkup:
 def price_per_day(price: int | None) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if price is not None:
-        builder.button(text=f"Оставить {price} ₽", callback_data="lend:listing:keep_price")
+        builder.button(
+            text=f"Оставить {price} ₽", callback_data="lend:listing:keep_price"
+        )
     return add_navigation(builder)
 
 
@@ -118,5 +126,17 @@ def description(has_text: bool) -> InlineKeyboardMarkup:
     builder.button(
         text="Убрать условия" if has_text else "Пропустить",
         callback_data="lend:listing:skip",
+    )
+    return add_navigation(builder)
+
+
+def confirmation(mode: str, token: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text="📷 Посмотреть фото", callback_data="lend:listing:preview_photos"
+    )
+    builder.button(
+        text="Заменить объявление" if mode == "refill" else "Опубликовать",
+        callback_data=f"lend:listing:publish:{token}",
     )
     return add_navigation(builder)
