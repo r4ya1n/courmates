@@ -1,5 +1,76 @@
-MENU = """
+from html import escape
+
+from django.utils import timezone
+from rentals import exceptions
+from rentals.choices import ListingStatus
+from rentals.models import Listing
+
+EMPTY = """
 📝 <b>Моё объявление</b>
 
-Раздел пока в разработке.
+У тебя пока нет объявления.
+
+Расскажи о велосипеде, укажи цену за день и выбери свободные даты.
 """.strip()
+
+ERRORS = {
+    exceptions.ListingNotFound: "Объявление не найдено.",
+    exceptions.ListingAlreadyPaused: "Объявление уже на паузе.",
+    exceptions.ListingAlreadyActive: "Объявление уже активно.",
+    exceptions.MissingDates: "Сначала укажи новые свободные даты.",
+    exceptions.MicrodistrictUnavailable: "Выбери другой микрорайон.",
+}
+
+
+def menu(listing: Listing | None) -> str:
+    if listing is None:
+        return EMPTY
+
+    status = (
+        "🟢 Объявление активно"
+        if listing.status == ListingStatus.ACTIVE
+        else "⏸ Объявление на паузе"
+    )
+    area = listing.microdistrict
+    today = timezone.localdate()
+    dates = [item.date for item in listing.available_dates.all() if item.date >= today]
+    days = ", ".join(day.strftime("%d.%m.%Y") for day in dates[:30])
+    if len(dates) > 30:
+        days += f" и ещё {len(dates) - 30}"
+
+    equipment = [item.name for item in listing.equipment.all()]
+    if listing.custom_equipment:
+        equipment.append(listing.custom_equipment)
+    photos = len(listing.photo_ids) if isinstance(listing.photo_ids, list) else 0
+
+    text = f"""
+📝 <b>Моё объявление</b>
+
+{status}
+
+🚲 <b>{escape(listing.bike_model)}</b>
+📍 {escape(area.district.name)}, {escape(area.name)}
+💰 {listing.price_per_day} ₽ в день
+
+🔋 <b>Аккумуляторы</b>
+Количество — {listing.battery_count}
+Ёмкость — {escape(listing.battery_capacity)}
+
+📷 Фотографий — {photos}
+""".strip()
+
+    if equipment:
+        items = ", ".join(equipment)
+        text += f"\n\n🧰 <b>Комплектация</b>\n{escape(items[:800])}"
+        if len(items) > 800:
+            text += "…"
+
+    text += "\n\n📅 <b>Свободные даты</b>\n"
+    text += days or "Свободных дат нет. Обнови график."
+
+    if listing.description:
+        text += f"\n\n💬 <b>Условия аренды</b>\n{escape(listing.description[:1500])}"
+        if len(listing.description) > 1500:
+            text += "…"
+
+    return text
