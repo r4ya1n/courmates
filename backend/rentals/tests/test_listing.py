@@ -1,11 +1,55 @@
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from locations.models import City, District, Microdistrict
 from users.models import User
 
+from rentals import exceptions
 from rentals.choices import ListingStatus, ResponseInitiator, ResponseStatus
 from rentals.models import Listing, ListingDate, RentalRequest, Response
+from rentals.services.validation import (
+    validate_battery_capacity,
+    validate_battery_count,
+    validate_bike_model,
+    validate_photo_ids,
+)
+
+
+class ListingValidationTests(SimpleTestCase):
+    def test_bike_model(self):
+        self.assertEqual(validate_bike_model("  Minako V8 "), "Minako V8")
+        self.assertEqual(validate_bike_model(" " + "x" * 100), "x" * 100)
+        for value in (None, 42, "", "   ", "x" * 101):
+            with self.subTest(value=value), self.assertRaises(exceptions.InvalidBikeModel):
+                validate_bike_model(value)
+
+    def test_battery_count(self):
+        self.assertEqual(validate_battery_count(1), 1)
+        for value in (None, True, 0, -1, 1.5, "2", 2**63):
+            with self.subTest(value=value):
+                with self.assertRaises(exceptions.InvalidBatteryCount):
+                    validate_battery_count(value)
+
+    def test_battery_capacity(self):
+        for text in ("60 А·ч", "2 по 30 А·ч", "30 + 45 А·ч", "x" * 100):
+            self.assertEqual(validate_battery_capacity(f"  {text}  "), text)
+        for value in (None, 60, "", "   ", "x" * 101):
+            with self.subTest(value=value):
+                with self.assertRaises(exceptions.InvalidBatteryCapacity):
+                    validate_battery_capacity(value)
+
+    def test_photo_order_and_count_boundaries(self):
+        self.assertEqual(validate_photo_ids([" cover "]), ["cover"])
+        photos = ["cover", "c", "a", "b", "d"]
+        self.assertEqual(validate_photo_ids(photos), photos)
+
+    def test_invalid_photos(self):
+        for value in (
+            None, "file", {"id": "file"}, ("file",), [], ["file"] * 6,
+            [""], ["cover", "   "], [1], [None], [["file"]],
+        ):
+            with self.subTest(value=value), self.assertRaises(exceptions.InvalidPhotoIds):
+                validate_photo_ids(value)
 
 
 class ListingConstraintTests(TestCase):

@@ -1,9 +1,12 @@
 from datetime import date
 
+from django.core.exceptions import ValidationError
+from django.db.models import Field
 from django.utils import timezone
 from locations.models import Microdistrict
 
 from rentals import exceptions
+from rentals.models import Listing
 
 
 def validate_microdistrict(microdistrict: Microdistrict) -> None:
@@ -33,3 +36,52 @@ def validate_dates(dates: list[date]) -> list[date]:
         raise exceptions.PastDates("Cannot select past dates")
 
     return sorted(set(dates))
+
+
+def _validate_listing_field(
+    name: str, value: str | int, error_type: type[exceptions.ListingError]
+) -> None:
+    field = Listing._meta.get_field(name)
+    assert isinstance(field, Field)
+    try:
+        field.run_validators(value)
+    except ValidationError as error:
+        raise error_type(f"Invalid {name}") from error
+
+
+def validate_bike_model(bike_model: object) -> str:
+    if not isinstance(bike_model, str) or not bike_model.strip():
+        raise exceptions.InvalidBikeModel("Bike model is required")
+
+    value = bike_model.strip()
+    _validate_listing_field("bike_model", value, exceptions.InvalidBikeModel)
+    return value
+
+
+def validate_battery_count(battery_count: object) -> int:
+    if type(battery_count) is not int:
+        raise exceptions.InvalidBatteryCount("Battery count must be an integer")
+
+    _validate_listing_field("battery_count", battery_count, exceptions.InvalidBatteryCount)
+    return battery_count
+
+
+def validate_battery_capacity(battery_capacity: object) -> str:
+    if not isinstance(battery_capacity, str) or not battery_capacity.strip():
+        raise exceptions.InvalidBatteryCapacity("Battery capacity is required")
+
+    value = battery_capacity.strip()
+    _validate_listing_field("battery_capacity", value, exceptions.InvalidBatteryCapacity)
+    return value
+
+
+def validate_photo_ids(photo_ids: object) -> list[str]:
+    if not isinstance(photo_ids, list) or not 1 <= len(photo_ids) <= 5:
+        raise exceptions.InvalidPhotoIds("Expected a list of one to five photos")
+
+    result: list[str] = []
+    for photo_id in photo_ids:
+        if not isinstance(photo_id, str) or not photo_id.strip():
+            raise exceptions.InvalidPhotoIds("Photo IDs must be non-empty strings")
+        result.append(photo_id.strip())
+    return result
