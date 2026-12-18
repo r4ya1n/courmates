@@ -55,3 +55,24 @@ class NotificationTests(ListingTestCase):
         ListingEvent.objects.create(user=self.other, listing=listing, publication=1, kind="match")
         self.assertFalse(recipients(listing))
         self.assertFalse(search(self.other)[1][0].viewed)
+
+
+class HistoryTests(ListingTestCase):
+    def test_shared_queue_with_pending_last(self):
+        from users.models import User
+        from rentals.models import Response
+
+        request = create_rental_request(
+            user=self.other, microdistrict=self.area, preferred_price=400,
+            max_price=500, dates=[self.today],
+        )
+        listings = []
+        for i in range(4):
+            owner = User.objects.create_user(username=f"owner{i}")
+            listings.append(create_listing(**{**self.data, "user": owner}))
+            if i == 2:
+                record_view(self.other, listings[1], timezone.now())
+        Response.objects.create(listing=listings[2], rental_request=request, initiator="renter")
+        cards = search(self.other)[1]
+        self.assertEqual([card.group for card in cards], [0, 1, 2, 3])
+        self.assertEqual([card.listing for card in cards], [listings[i] for i in (3,0,1,2)])

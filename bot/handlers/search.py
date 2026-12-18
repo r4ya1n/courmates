@@ -128,6 +128,10 @@ async def open_card(callback, message, state, user):
     await callback.answer(error)
     if not card:
         return
+    if action == "open" and await state.get_state():
+        await message.answer(bike(card), reply_markup=card_buttons(card, active=False))
+        await sync_to_async(record_view)(user, card.listing)
+        return
     if action == "photos":
         try:
             await preview_photos(message, card.listing.photo_ids)

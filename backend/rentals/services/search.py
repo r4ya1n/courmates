@@ -7,6 +7,7 @@ from django.utils import timezone
 from geopy.distance import geodesic
 
 from rentals.models import Listing, ListingEvent, RentalRequest, Response, SearchVisit
+from .expiry import expire_pending
 from .listing import _listings_with_details
 from .rental_request import get_rental_request
 
@@ -97,6 +98,8 @@ def search(user):
     viewed = set(ListingEvent.objects.filter(
         user=user, kind="view", publication=F("listing__publication")
     ).values_list("listing_id", flat=True))
+    if request and not current_days(request.required_dates):
+        expire_pending(rental_request=request)
     pending = set(Response.objects.filter(
         rental_request__author=user, status="pending", publication=F("listing__publication")
     ).values_list("listing_id", flat=True))

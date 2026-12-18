@@ -52,3 +52,29 @@ class ResponseTests(ListingTestCase):
             change(self.user, "lend", self.item.pk, "accept")
         self.item.refresh_from_db()
         self.assertEqual(self.item.status, "expired")
+
+    def test_recreation_keeps_contacts_and_allows_new_pair(self):
+        from rentals.services.listing import recreate_listing
+
+        change(self.user, "lend", self.item.pk, "accept")
+        saved = recreate_listing(
+            listing_id=self.listing.pk, expected_updated_at=self.listing.updated_at,
+            **self.data,
+        )
+        with self.assertRaises(ResponseError):
+            apply(self.other, self.key)
+        new = apply(self.other, search(self.other)[1][0].key)
+        self.assertEqual(new.publication, saved.publication)
+        self.assertNotEqual(new.publication, self.item.publication)
+        accepted = inbox(self.other, "rent")["accepted"]
+        self.assertEqual(accepted[0].listing.owner.phone, self.user.phone)
+
+    def test_price_change_requires_current_card(self):
+        from rentals.services.listing import update_listing
+
+        change(self.other, "rent", self.item.pk, "cancel")
+        update_listing(user=self.user, listing_id=self.listing.pk,
+                       expected_updated_at=self.listing.updated_at, price_per_day=900)
+        with self.assertRaises(ResponseError):
+            apply(self.other, self.key)
+        apply(self.other, search(self.other)[1][0].key)
