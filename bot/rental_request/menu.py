@@ -9,6 +9,8 @@ from rentals.services.rental_request import (
 )
 from users.models import User
 
+from bot.active_message import reset_flow
+
 from . import screens, texts
 
 router = Router()
@@ -45,6 +47,6 @@ async def change_status(callback: CallbackQuery, message: Message, user: User):
 async def cancel(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
 ):
-    await state.clear()
+    await reset_flow(state, message.message_id)
     await callback.answer()
     await screens.menu(message, user)

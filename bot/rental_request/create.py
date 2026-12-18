@@ -10,6 +10,8 @@ from rentals import exceptions
 from rentals.services.rental_request import get_rental_request
 from users.models import User
 
+from bot.active_message import reset_flow
+
 from . import screens, texts
 from .calendar_view import CalendarCallback, week_start
 from .callbacks import LocationCallback
@@ -41,7 +43,7 @@ async def start_creation(
         return
 
     await callback.answer()
-    await state.clear()
+    await reset_flow(state, message.message_id)
     await screens.districts(message, state, districts)
 
 
@@ -145,7 +147,7 @@ async def select_dates(
 ):
     action = callback_data.action
     data = await state.get_data()
-    if action == "ignore" or message.message_id != data["price_message_id"]:
+    if action == "ignore":
         await callback.answer()
         return
 

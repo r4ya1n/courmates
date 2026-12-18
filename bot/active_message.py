@@ -1,0 +1,54 @@
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+
+
+async def is_active_message(callback: CallbackQuery, state: FSMContext) -> bool:
+    active_id = await state.get_value("active_message_id")
+    if isinstance(callback.message, Message) and callback.message.message_id == active_id:
+        return True
+
+    if active_id is None:
+        await callback.answer("Меню устарело. Отправь /start, чтобы открыть новое.")
+    else:
+        await callback.answer("Эти кнопки устарели. Используй последнюю клавиатуру.")
+    return False
+
+
+async def reset_flow(state: FSMContext, message_id: int):
+    await state.set_state(None)
+    await state.set_data({"active_message_id": message_id})
+
+
+async def send_screen(
+    message: Message,
+    state: FSMContext,
+    text: str,
+    keyboard: InlineKeyboardMarkup,
+    step: State | None,
+):
+    previous_id = await state.get_value("active_message_id")
+    prompt = await message.answer(text, reply_markup=keyboard)
+    if step is None:
+        await reset_flow(state, prompt.message_id)
+    else:
+        await state.update_data(active_message_id=prompt.message_id)
+        await state.set_state(step)
+
+    if previous_id is None:
+        return
+
+    assert message.bot is not None
+    try:
+        await message.bot.edit_message_reply_markup(
+            chat_id=message.chat.id, message_id=previous_id
+        )
+    except TelegramBadRequest as error:
+        ignored = (
+            "message to edit not found",
+            "message is not modified",
+            "message can't be edited",
+        )
+        if not any(reason in error.message for reason in ignored):
+            raise

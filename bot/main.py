@@ -4,7 +4,9 @@ import logging
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ChatType, ParseMode
+from aiogram.fsm.storage.memory import SimpleEventIsolation
 
+from bot.active_message import is_active_message
 from bot.config import BOT_TOKEN
 from bot.django_setup import setup_django
 
@@ -23,10 +25,10 @@ async def main():
             parse_mode=ParseMode.HTML,
         ),
     )
-    dp = Dispatcher()
+    dp = Dispatcher(events_isolation=SimpleEventIsolation())
 
     dp.message.filter(F.chat.type == ChatType.PRIVATE)
-    dp.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
+    dp.callback_query.filter(F.message.chat.type == ChatType.PRIVATE, is_active_message)
 
     dp.update.outer_middleware(UserMiddleware())
 

@@ -1,6 +1,5 @@
 from datetime import date
 
-from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State
@@ -12,6 +11,8 @@ from locations.services import get_active_districts, get_active_microdistricts
 from rentals.choices import RentalRequestStatus
 from rentals.services.rental_request import get_rental_request
 from users.models import User
+
+from bot.active_message import send_screen
 
 from . import keyboards, texts
 from .calendar_view import calendar_keyboard, week_start
@@ -74,7 +75,6 @@ async def preferred_price(message: Message, state: FSMContext):
         texts.preferred_price(data["microdistrict_name"]),
         reply_markup=keyboards.navigation(),
     )
-    await state.update_data(price_message_id=message.message_id)
     await state.set_state(CreateRequest.preferred_price)
 
 
@@ -119,24 +119,11 @@ async def show_prompt(
     step: State,
     keyboard: InlineKeyboardMarkup,
 ):
-    previous_id = (await state.get_data())["price_message_id"]
+    previous_id = await state.get_value("active_message_id")
 
     if message.message_id == previous_id:
         await message.edit_text(text, reply_markup=keyboard)
         await state.set_state(step)
         return
 
-    prompt = await message.answer(text, reply_markup=keyboard)
-    await state.update_data(price_message_id=prompt.message_id)
-    await state.set_state(step)
-    assert message.bot is not None
-    await remove_keyboard(message.bot, message.chat.id, previous_id)
-
-
-async def remove_keyboard(bot: Bot, chat_id: int, message_id: int):
-    try:
-        await bot.edit_message_reply_markup(chat_id=chat_id, message_id=message_id)
-    except TelegramBadRequest as error:
-        ignored = ("message to edit not found", "message is not modified")
-        if not any(reason in error.message for reason in ignored):
-            raise
+    await send_screen(message, state, text, keyboard, step)
