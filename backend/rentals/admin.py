@@ -1,12 +1,21 @@
 from django.contrib import admin
 
 from .models import (
+    Equipment,
     Listing,
     ListingDate,
     RentalRequest,
     RentalRequestDate,
     Response,
 )
+
+
+@admin.register(Equipment)
+class EquipmentAdmin(admin.ModelAdmin):
+    list_display = ("name", "sort_order", "is_active")
+    list_editable = ("sort_order", "is_active")
+    search_fields = ("name",)
+    list_filter = ("is_active",)
 
 
 class ListingDateInline(admin.TabularInline):
