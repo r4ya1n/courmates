@@ -5,9 +5,10 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 from django.utils import timezone
+from locations.models import Microdistrict
 from locations.services import get_active_districts, get_active_microdistricts
 from rentals import exceptions
-from rentals.services.rental_request import get_rental_request
+from rentals.services.rental_request import create_rental_request, get_rental_request
 from users.models import User
 
 from bot.active_message import reset_flow
@@ -217,6 +218,53 @@ async def description_choice(callback: CallbackQuery, message: Message, state: F
         await state.update_data(description="")
 
     await screens.confirmation(message, state)
+
+
+PUBLISH_ERROR_SCREENS = {
+    exceptions.MicrodistrictUnavailable: screens.microdistricts,
+    exceptions.NonPositivePrice: screens.preferred_price,
+    exceptions.InvalidPriceRange: screens.max_price,
+    exceptions.MissingDates: screens.dates,
+    exceptions.PastDates: screens.dates,
+}
+
+
+@router.callback_query(CreateRequest.confirmation, F.data == "rent:rental_request:publish")
+async def publish(
+    callback: CallbackQuery, message: Message, user: User, state: FSMContext
+):
+    data = await state.get_data()
+    try:
+        microdistrict = await Microdistrict.objects.filter(
+            pk=data["microdistrict_id"], district_id=data["district_id"]
+        ).afirst()
+        if microdistrict is None:
+            raise exceptions.MicrodistrictUnavailable
+
+        await sync_to_async(create_rental_request)(
+            user=user,
+            microdistrict=microdistrict,
+            preferred_price=data["preferred_price"],
+            max_price=data["max_price"],
+            dates=[date.fromisoformat(day) for day in data["dates"]],
+            description=data["description"],
+        )
+    except exceptions.RentalRequestAlreadyExists as error:
+        await callback.answer(texts.ERRORS[type(error)], show_alert=True)
+    except exceptions.RentalRequestError as error:
+        await callback.answer(texts.ERRORS[type(error)], show_alert=True)
+        await PUBLISH_ERROR_SCREENS[type(error)](message, state)
+        return
+    else:
+        await callback.answer("✅ Заявка опубликована!")
+
+    await reset_flow(state, message.message_id)
+    await screens.menu(message, user)
+
+
+@router.callback_query(F.data == "rent:rental_request:publish")
+async def stale_publish(callback: CallbackQuery):
+    await callback.answer("Эта кнопка устарела.")
 
 
 @router.callback_query(F.data == "rent:rental_request:back")

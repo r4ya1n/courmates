@@ -16,6 +16,13 @@ EMPTY = """
 """.strip()
 
 
+def format_dates(dates: list[date]) -> str:
+    days = ", ".join(day.strftime("%d.%m.%Y") for day in dates[:30])
+    if len(dates) > 30:
+        days += f" и ещё {len(dates) - 30}"
+    return days
+
+
 def menu(request: RentalRequest | None) -> str:
     if request is None:
         return EMPTY
@@ -27,9 +34,7 @@ def menu(request: RentalRequest | None) -> str:
 
     microdistrict = escape(request.microdistrict.name)
 
-    dates = ", ".join(
-        item.date.strftime("%d.%m.%Y") for item in request.required_dates.all()
-    )
+    dates = format_dates([item.date for item in request.required_dates.all()])
 
     text = f"""
 📝 <b>Моя заявка</b>
@@ -144,12 +149,7 @@ def description_too_long(length: int) -> str:
 
 def confirmation(data: dict) -> str:
     dates = data["dates"]
-    days = ", ".join(
-        date.fromisoformat(day).strftime("%d.%m.%Y") for day in dates[:30]
-    )
-    if len(dates) > 30:
-        days += f" и ещё {len(dates) - 30}"
-
+    days = format_dates([date.fromisoformat(day) for day in dates])
     description = escape(data["description"]) or "Не указаны"
 
     return f"""

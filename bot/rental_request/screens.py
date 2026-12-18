@@ -128,7 +128,7 @@ async def confirmation(message: Message, state: FSMContext):
         state,
         texts.confirmation(data),
         CreateRequest.confirmation,
-        keyboards.navigation(),
+        keyboards.confirmation(),
     )
 
 

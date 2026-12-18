@@ -86,5 +86,13 @@ def description(has_text: bool) -> InlineKeyboardMarkup:
     return add_navigation(builder)
 
 
+def confirmation() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text="✅ Опубликовать заявку", callback_data="rent:rental_request:publish"
+    )
+    return add_navigation(builder)
+
+
 def navigation() -> InlineKeyboardMarkup:
     return add_navigation(InlineKeyboardBuilder())
