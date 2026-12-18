@@ -60,22 +60,35 @@ def menu(request: RentalRequest | None) -> str:
     return text
 
 
-DISTRICTS = """
-📝 <b>Создание заявки</b>
+def heading(mode: str, step: int) -> str:
+    if mode == "edit":
+        return "✏️ <b>Редактирование заявки</b>"
+    title = (
+        "🔄 <b>Заполнение заново</b>"
+        if mode == "refill"
+        else "📝 <b>Создание заявки</b>"
+    )
+    return f"{title}\n\nШаг {step} из 7"
 
-Шаг 1 из 7
+
+def districts(mode: str) -> str:
+    note = (
+        " До сохранения прежняя заявка останется без изменений."
+        if mode == "refill"
+        else ""
+    )
+    return f"""
+{heading(mode, 1)}
 
 📍 <b>В каком районе Перми ты ищешь велосипед?</b>
 
-На следующем шаге ты сможешь выбрать микрорайон.
+На следующем шаге ты сможешь выбрать микрорайон.{note}
 """.strip()
 
 
-def microdistricts(district_name: str) -> str:
+def microdistricts(mode: str, district_name: str) -> str:
     return f"""
-📝 <b>Создание заявки</b>
-
-Шаг 2 из 7
+{heading(mode, 2)}
 
 Район — {escape(district_name)}
 
@@ -83,11 +96,9 @@ def microdistricts(district_name: str) -> str:
 """.strip()
 
 
-def preferred_price(name: str) -> str:
+def preferred_price(mode: str, name: str) -> str:
     return f"""
-📝 <b>Создание заявки</b>
-
-Шаг 3 из 7
+{heading(mode, 3)}
 
 📍 {escape(name)}
 
@@ -97,11 +108,9 @@ def preferred_price(name: str) -> str:
 """.strip()
 
 
-def max_price(preferred_price: int) -> str:
+def max_price(mode: str, preferred_price: int) -> str:
     return f"""
-📝 <b>Создание заявки</b>
-
-Шаг 4 из 7
+{heading(mode, 4)}
 
 Желаемая стоимость — {preferred_price} ₽/день.
 
@@ -111,11 +120,9 @@ def max_price(preferred_price: int) -> str:
 """.strip()
 
 
-def dates(preferred_price: int, max_price: int) -> str:
+def dates(mode: str, preferred_price: int, max_price: int) -> str:
     return f"""
-📝 <b>Создание заявки</b>
-
-Шаг 5 из 7
+{heading(mode, 5)}
 
 📅 <b>Даты аренды</b>
 
@@ -126,10 +133,9 @@ def dates(preferred_price: int, max_price: int) -> str:
 """.strip()
 
 
-DESCRIPTION = f"""
-📝 <b>Создание заявки</b>
-
-Шаг 6 из 7
+def description(mode: str) -> str:
+    return f"""
+{heading(mode, 6)}
 
 💬 <b>Пожелания</b>
 
@@ -140,6 +146,7 @@ DESCRIPTION = f"""
 Отправь одно сообщение до {MAX_DESCRIPTION_LENGTH} символов без контактных данных или нажми «Пропустить».
 """.strip()
 
+
 INVALID_DESCRIPTION = "Отправь текст или нажми «Пропустить»."
 
 
@@ -148,16 +155,19 @@ def description_too_long(length: int) -> str:
 
 
 def confirmation(data: dict) -> str:
+    mode = data.get("mode", "create")
+    prompt = "Выбери, что изменить" if mode == "edit" else "Проверь свою заявку"
+    note = "Заявка ещё не опубликована."
+    if mode != "create":
+        note = "До сохранения прежняя заявка останется без изменений."
     dates = data["dates"]
     days = format_dates([date.fromisoformat(day) for day in dates])
     description = escape(data["description"]) or "Не указаны"
 
     return f"""
-📝 <b>Создание заявки</b>
+{heading(mode, 7)}
 
-Шаг 7 из 7
-
-<b>Проверь свою заявку</b>
+<b>{prompt}</b>
 
 📍 <b>Микрорайон</b>
 {escape(data["microdistrict_name"])}
@@ -167,12 +177,12 @@ def confirmation(data: dict) -> str:
 Максимальная стоимость — {data["max_price"]} ₽
 
 📅 <b>Даты аренды ({len(dates)})</b>
-{days}
+{days or "Выбери даты аренды"}
 
 💬 <b>Пожелания</b>
 {description}
 
-Заявка ещё не опубликована.
+{note}
 """.strip()
 
 

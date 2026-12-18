@@ -37,8 +37,11 @@ async def districts(
 ):
     if items is None:
         items = await sync_to_async(get_active_districts)()
-    text = texts.DISTRICTS if items else texts.NO_DISTRICTS
-    await message.edit_text(text, reply_markup=keyboards.districts(items))
+    mode = await state.get_value("mode", "create")
+    text = texts.districts(mode) if items else texts.NO_DISTRICTS
+    await message.edit_text(
+        text, reply_markup=keyboards.districts(items, back=mode == "edit")
+    )
     await state.set_state(CreateRequest.district)
 
 
@@ -62,9 +65,10 @@ async def microdistricts(
         if not any(item.pk == data.get("microdistrict_id") for item in items):
             await state.update_data(microdistrict_id=None, microdistrict_name=None)
 
+    mode = await state.get_value("mode", "create")
     district = items[0].district
     await message.edit_text(
-        texts.microdistricts(district.name),
+        texts.microdistricts(mode, district.name),
         reply_markup=keyboards.microdistricts(items),
     )
     await state.set_state(CreateRequest.microdistrict)
@@ -73,7 +77,7 @@ async def microdistricts(
 async def preferred_price(message: Message, state: FSMContext):
     data = await state.get_data()
     await message.edit_text(
-        texts.preferred_price(data["microdistrict_name"]),
+        texts.preferred_price(data.get("mode", "create"), data["microdistrict_name"]),
         reply_markup=keyboards.navigation(),
     )
     await state.set_state(CreateRequest.preferred_price)
@@ -81,7 +85,7 @@ async def preferred_price(message: Message, state: FSMContext):
 
 async def max_price(message: Message, state: FSMContext):
     data = await state.get_data()
-    text = texts.max_price(data["preferred_price"])
+    text = texts.max_price(data.get("mode", "create"), data["preferred_price"])
     await show_prompt(
         message, state, text, CreateRequest.max_price, keyboards.navigation()
     )
@@ -102,7 +106,9 @@ async def dates(
     if selected is None:
         selected = set(data.get("dates", []))
     selected = {day for day in selected if day >= today.isoformat()}
-    text = texts.dates(data["preferred_price"], data["max_price"])
+    text = texts.dates(
+        data.get("mode", "create"), data["preferred_price"], data["max_price"]
+    )
     keyboard = calendar_keyboard(week, today, selected)
     await show_prompt(message, state, text, CreateRequest.dates, keyboard)
     await state.update_data(calendar_week=week.isoformat(), dates=sorted(selected))
@@ -110,25 +116,29 @@ async def dates(
 
 async def description(message: Message, state: FSMContext):
     saved = await state.get_value("description") or ""
-    text = texts.DESCRIPTION
+    text = texts.description(await state.get_value("mode", "create"))
     if saved:
         text += (
             f"\n\n<b>Сейчас указано:</b>\n{escape(saved)}\n\n"
             "«Пропустить» уберёт этот текст."
         )
 
-    await message.edit_text(text, reply_markup=keyboards.description(has_text=bool(saved)))
+    await message.edit_text(
+        text, reply_markup=keyboards.description(has_text=bool(saved))
+    )
     await state.set_state(CreateRequest.description)
 
 
 async def confirmation(message: Message, state: FSMContext):
     data = await state.get_data()
+    if data.pop("before_edit", None):
+        await state.set_data(data)
     await show_prompt(
         message,
         state,
         texts.confirmation(data),
         CreateRequest.confirmation,
-        keyboards.confirmation(),
+        keyboards.confirmation(data.get("mode", "create")),
     )
 
 

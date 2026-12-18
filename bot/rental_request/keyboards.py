@@ -56,7 +56,7 @@ def add_navigation(
     return builder.as_markup()
 
 
-def districts(items: list[District]) -> InlineKeyboardMarkup:
+def districts(items: list[District], *, back: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if not items:
         builder.button(text="Обновить", callback_data="rent:rental_request:refresh")
@@ -65,7 +65,7 @@ def districts(items: list[District]) -> InlineKeyboardMarkup:
             text=item.name,
             callback_data=LocationCallback(kind="district", id=item.pk),
         )
-    return add_navigation(builder, back=False)
+    return add_navigation(builder, back=back)
 
 
 def microdistricts(items: list[Microdistrict]) -> InlineKeyboardMarkup:
@@ -81,17 +81,36 @@ def microdistricts(items: list[Microdistrict]) -> InlineKeyboardMarkup:
 def description(has_text: bool) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if has_text:
-        builder.button(text="Оставить как есть", callback_data="rent:rental_request:keep")
+        builder.button(
+            text="Оставить как есть", callback_data="rent:rental_request:keep"
+        )
     builder.button(text="Пропустить", callback_data="rent:rental_request:skip")
     return add_navigation(builder)
 
 
-def confirmation() -> InlineKeyboardMarkup:
+def confirmation(mode: str = "create") -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(
-        text="✅ Опубликовать заявку", callback_data="rent:rental_request:publish"
-    )
-    return add_navigation(builder)
+    if mode == "edit":
+        for field, label in (
+            ("location", "📍 Микрорайон"),
+            ("preferred_price", "Желаемая стоимость"),
+            ("max_price", "Максимальная стоимость"),
+            ("dates", "📅 Даты аренды"),
+            ("description", "💬 Пожелания"),
+        ):
+            builder.button(
+                text=label, callback_data=f"rent:rental_request:edit:{field}"
+            )
+
+    if mode == "create":
+        builder.button(
+            text="✅ Опубликовать заявку", callback_data="rent:rental_request:publish"
+        )
+    else:
+        builder.button(
+            text="✅ Сохранить изменения", callback_data="rent:rental_request:save"
+        )
+    return add_navigation(builder, back=mode != "edit")
 
 
 def navigation() -> InlineKeyboardMarkup:

@@ -30,3 +30,7 @@ rent_keyboard = InlineKeyboardMarkup(
         ],
     ]
 )
+
+profile_keyboard = InlineKeyboardMarkup(
+    inline_keyboard=[[InlineKeyboardButton(text="← Назад", callback_data="rent")]]
+)
