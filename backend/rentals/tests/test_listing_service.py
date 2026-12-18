@@ -7,13 +7,18 @@ from locations.models import City, District, Microdistrict
 from users.models import User
 
 from rentals import exceptions
-from rentals.choices import ListingStatus
-from rentals.models import Equipment, Listing, ListingDate
-from rentals.services.listing import create_listing, get_listing
+from rentals.choices import ListingStatus, ResponseInitiator, ResponseStatus
+from rentals.models import Equipment, Listing, ListingDate, Response
+from rentals.services.listing import (
+    create_listing,
+    get_listing,
+    update_listing,
+    update_listing_dates,
+)
 from rentals.services.rental_request import create_rental_request
 
 
-class ListingServiceTests(TestCase):
+class ListingTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.user = User.objects.create_user(username="owner")
@@ -40,6 +45,8 @@ class ListingServiceTests(TestCase):
             "dates": [self.tomorrow, self.today, self.today],
         }
 
+
+class ListingServiceTests(ListingTestCase):
     def test_create_and_read_listing_without_lazy_queries(self):
         created = create_listing(
             **self.data,
@@ -140,3 +147,125 @@ class ListingServiceTests(TestCase):
         self.assertFalse(Listing.objects.exists())
         self.assertFalse(ListingDate.objects.exists())
         self.assertFalse(Listing.equipment.through.objects.exists())
+
+
+class ListingUpdateTests(ListingTestCase):
+    def setUp(self):
+        super().setUp()
+        self.data.update(
+            bike_model="V8",
+            battery_count=1,
+            battery_capacity="30 А·ч",
+            photo_ids=["cover"],
+            equipment_ids=[self.lock.pk],
+            dates=[self.today],
+            custom_equipment="Насос",
+            description="Залог",
+        )
+        self.listing = create_listing(**self.data)
+        self.edit = {
+            "user": self.user,
+            "listing_id": self.listing.pk,
+            "expected_updated_at": self.listing.updated_at,
+        }
+
+    def test_partial_update_preserves_expired_dates_equipment_and_response(self):
+        request = create_rental_request(
+            user=self.other, microdistrict=self.area, preferred_price=400,
+            max_price=500, dates=[self.today],
+        )
+        response = Response.objects.create(
+            listing=self.listing, rental_request=request, initiator=ResponseInitiator.RENTER
+        )
+        yesterday = self.today - timedelta(days=1)
+        ListingDate.objects.filter(listing=self.listing).update(date=yesterday)
+        self.lock.is_active = False
+        self.lock.save(update_fields=["is_active"])
+        updated = update_listing(**self.edit, description="  Без залога ")
+        self.assertEqual(updated.description, "Без залога")
+        self.assertEqual(updated.pk, self.listing.pk)
+        self.assertEqual(updated.owner, self.user)
+        self.assertEqual(updated.created_at, self.listing.created_at)
+        self.assertGreater(updated.updated_at, self.listing.updated_at)
+        self.assertEqual(updated.status, ListingStatus.ACTIVE)
+        self.assertEqual(updated.price_per_day, 500)
+        self.assertEqual(updated.photo_ids, ["cover"])
+        self.assertEqual(list(updated.equipment.all()), [self.lock])
+        self.assertEqual([d.date for d in updated.available_dates.all()], [yesterday])
+        response.refresh_from_db()
+        self.assertEqual(response.listing, updated)
+        self.assertEqual(response.status, ResponseStatus.PENDING)
+
+    def test_replace_fields_and_clear_optional_values(self):
+        area = Microdistrict.objects.create(
+            district=self.area.district, name="Центр", latitude=58, longitude=56
+        )
+        updated = update_listing(
+            **self.edit, microdistrict=area, bike_model=" V9 ", battery_count=2,
+            battery_capacity=" 2 по 30 А·ч ", price_per_day=600,
+            photo_ids=["second", "first"], equipment_ids=[self.helmet.pk],
+            custom_equipment=" Камера ", dates=[self.tomorrow],
+        )
+        self.assertEqual(updated.microdistrict, area)
+        self.assertEqual(updated.bike_model, "V9")
+        self.assertEqual(updated.battery_count, 2)
+        self.assertEqual(updated.battery_capacity, "2 по 30 А·ч")
+        self.assertEqual(updated.price_per_day, 600)
+        self.assertEqual(updated.photo_ids, ["second", "first"])
+        self.assertEqual(list(updated.equipment.all()), [self.helmet])
+        self.assertEqual(updated.custom_equipment, "Камера")
+        self.assertEqual([d.date for d in updated.available_dates.all()], [self.tomorrow])
+        self.edit["expected_updated_at"] = updated.updated_at
+        cleared = update_listing(
+            **self.edit, equipment_ids=[], custom_equipment="", description=""
+        )
+        self.assertEqual(list(cleared.equipment.all()), [])
+        self.assertEqual(cleared.description, "")
+        self.assertEqual(cleared.custom_equipment, "")
+
+    def test_schedule_update_on_pause_invalidates_previous_version(self):
+        Listing.objects.filter(pk=self.listing.pk).update(status=ListingStatus.PAUSED)
+        updated = update_listing_dates(**self.edit, dates=[self.tomorrow, self.tomorrow])
+        self.assertEqual(updated.status, ListingStatus.PAUSED)
+        self.assertEqual(updated.bike_model, self.listing.bike_model)
+        self.assertEqual([d.date for d in updated.available_dates.all()], [self.tomorrow])
+        with self.assertRaises(exceptions.StaleListing):
+            update_listing(**self.edit, price_per_day=100)
+        with self.assertRaises(exceptions.StaleListing):
+            update_listing_dates(**self.edit, dates=[self.today])
+        updated.refresh_from_db()
+        self.assertEqual(updated.price_per_day, 500)
+        self.assertEqual([d.date for d in updated.available_dates.all()], [self.tomorrow])
+
+    def test_cannot_change_owner_or_edit_another_users_listing(self):
+        with self.assertRaises(exceptions.ListingNotFound):
+            update_listing(**{**self.edit, "user": self.other}, description="Чужое")
+        for field in ("owner", "owner_id", "status", "created_at"):
+            with self.subTest(field=field), self.assertRaises(exceptions.ListingError):
+                update_listing(**self.edit, **{field: self.other})
+        self.assertEqual(Listing.objects.get().owner, self.user)
+
+    def test_invalid_changes_leave_version_intact(self):
+        for changes, error in [
+            ({"dates": []}, exceptions.MissingDates),
+            ({"dates": [self.today - timedelta(days=1)]}, exceptions.PastDates),
+            ({"photo_ids": []}, exceptions.InvalidPhotoIds),
+            ({"equipment_ids": [-1]}, exceptions.EquipmentUnavailable),
+            ({"price_per_day": 0}, exceptions.NonPositivePrice),
+        ]:
+            with self.subTest(changes=changes), self.assertRaises(error):
+                update_listing(**self.edit, **changes)
+        self.assertEqual(Listing.objects.get().updated_at, self.listing.updated_at)
+
+    def test_date_failure_rolls_back_all_changes(self):
+        with patch.object(ListingDate.objects, "bulk_create", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                update_listing(
+                    **self.edit, equipment_ids=[self.helmet.pk],
+                    price_per_day=900, dates=[self.tomorrow],
+                )
+        saved = Listing.objects.get()
+        self.assertEqual(saved.updated_at, self.listing.updated_at)
+        self.assertEqual(saved.price_per_day, 500)
+        self.assertEqual(list(saved.equipment.all()), [self.lock])
+        self.assertEqual([d.date for d in saved.available_dates.all()], [self.today])

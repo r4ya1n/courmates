@@ -1,7 +1,9 @@
-from datetime import date
+from datetime import date, datetime, timedelta
+from typing import TypedDict, Unpack
 
 from django.db import transaction
 from django.db.models import QuerySet
+from django.utils import timezone
 from locations.models import Microdistrict
 from users.models import User
 
@@ -19,6 +21,25 @@ from .validation import (
     validate_photo_ids,
     validate_price,
 )
+
+
+class ListingChanges(TypedDict, total=False):
+    microdistrict: Microdistrict
+    bike_model: str
+    battery_count: int
+    battery_capacity: str
+    equipment_ids: list[int]
+    custom_equipment: str
+    photo_ids: list[str]
+    price_per_day: int
+    dates: list[date]
+    description: str
+
+
+def _clean_optional_text(value: str) -> str:
+    if not isinstance(value, str):
+        raise exceptions.ListingError("Custom equipment and description must be strings")
+    return value.strip()
 
 
 def _listings_with_details() -> QuerySet[Listing]:
@@ -59,8 +80,6 @@ def create_listing(
     validate_price(price_per_day)
     unique_dates = validate_dates(dates)
     equipment = validate_equipment_ids([] if equipment_ids is None else equipment_ids)
-    if not isinstance(custom_equipment, str) or not isinstance(description, str):
-        raise exceptions.ListingError("Custom equipment and description must be strings")
 
     listing = Listing.objects.create(
         owner=user,
@@ -70,8 +89,8 @@ def create_listing(
         battery_capacity=validate_battery_capacity(battery_capacity),
         photo_ids=validate_photo_ids(photo_ids),
         price_per_day=price_per_day,
-        custom_equipment=custom_equipment.strip(),
-        description=description.strip(),
+        custom_equipment=_clean_optional_text(custom_equipment),
+        description=_clean_optional_text(description),
         status=ListingStatus.ACTIVE,
     )
     if equipment:
@@ -79,3 +98,83 @@ def create_listing(
     _create_listing_dates(listing=listing, dates=unique_dates)
 
     return _listings_with_details().get(pk=listing.pk)
+
+
+def _get_listing_for_update(
+    *, user: User, listing_id: int, expected_updated_at: datetime
+) -> Listing:
+    if not isinstance(expected_updated_at, datetime) or timezone.is_naive(
+        expected_updated_at
+    ):
+        raise exceptions.StaleListing("Expected a timezone-aware listing timestamp")
+
+    owned = Listing.objects.filter(pk=listing_id, owner=user)
+    # Check the version in the first write, before reading any data on SQLite.
+    updated_at = max(timezone.now(), expected_updated_at + timedelta(microseconds=1))
+    if not owned.filter(updated_at=expected_updated_at).update(updated_at=updated_at):
+        if not owned.exists():
+            raise exceptions.ListingNotFound("Listing not found")
+        raise exceptions.StaleListing("Listing has changed")
+
+    return owned.get()
+
+
+@transaction.atomic
+def update_listing(
+    *,
+    user: User,
+    listing_id: int,
+    expected_updated_at: datetime,
+    **changes: Unpack[ListingChanges],
+) -> Listing:
+    if not changes or changes.keys() - ListingChanges.__optional_keys__:
+        raise exceptions.ListingError("Expected editable listing fields")
+
+    listing = _get_listing_for_update(
+        user=user, listing_id=listing_id, expected_updated_at=expected_updated_at
+    )
+    if "microdistrict" in changes:
+        validate_microdistrict(changes["microdistrict"])
+        listing.microdistrict = changes["microdistrict"]
+    if "bike_model" in changes:
+        listing.bike_model = validate_bike_model(changes["bike_model"])
+    if "battery_count" in changes:
+        listing.battery_count = validate_battery_count(changes["battery_count"])
+    if "battery_capacity" in changes:
+        listing.battery_capacity = validate_battery_capacity(changes["battery_capacity"])
+    if "photo_ids" in changes:
+        listing.photo_ids = validate_photo_ids(changes["photo_ids"])
+    if "price_per_day" in changes:
+        validate_price(changes["price_per_day"])
+        listing.price_per_day = changes["price_per_day"]
+    if "custom_equipment" in changes:
+        listing.custom_equipment = _clean_optional_text(changes["custom_equipment"])
+    if "description" in changes:
+        listing.description = _clean_optional_text(changes["description"])
+
+    fields = changes.keys() - {"equipment_ids", "dates"}
+    if fields:
+        listing.save(update_fields=fields)
+    if "equipment_ids" in changes:
+        listing.equipment.set(validate_equipment_ids(changes["equipment_ids"]))
+    if "dates" in changes:
+        dates = validate_dates(changes["dates"])
+        ListingDate.objects.filter(listing=listing).delete()
+        _create_listing_dates(listing=listing, dates=dates)
+
+    return _listings_with_details().get(pk=listing.pk)
+
+
+def update_listing_dates(
+    *,
+    user: User,
+    listing_id: int,
+    expected_updated_at: datetime,
+    dates: list[date],
+) -> Listing:
+    return update_listing(
+        user=user,
+        listing_id=listing_id,
+        expected_updated_at=expected_updated_at,
+        dates=dates,
+    )
