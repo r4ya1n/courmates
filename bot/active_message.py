@@ -52,3 +52,10 @@ async def send_screen(
         )
         if not any(reason in error.message for reason in ignored):
             raise
+
+
+async def callback_message(callback: CallbackQuery):
+    if isinstance(callback.message, Message):
+        return {"message": callback.message}
+    await callback.answer()
+    return False

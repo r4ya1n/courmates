@@ -26,17 +26,21 @@ class ListingValidationTests(SimpleTestCase):
     def test_battery_count(self):
         self.assertEqual(validate_battery_count(1), 1)
         for value in (None, True, 0, -1, 1.5, "2", 2**63):
-            with self.subTest(value=value):
-                with self.assertRaises(exceptions.InvalidBatteryCount):
-                    validate_battery_count(value)
+            with (
+                self.subTest(value=value),
+                self.assertRaises(exceptions.InvalidBatteryCount),
+            ):
+                validate_battery_count(value)
 
     def test_battery_capacity(self):
         for text in ("60 А·ч", "2 по 30 А·ч", "30 + 45 А·ч", "x" * 100):
             self.assertEqual(validate_battery_capacity(f"  {text}  "), text)
         for value in (None, 60, "", "   ", "x" * 101):
-            with self.subTest(value=value):
-                with self.assertRaises(exceptions.InvalidBatteryCapacity):
-                    validate_battery_capacity(value)
+            with (
+                self.subTest(value=value),
+                self.assertRaises(exceptions.InvalidBatteryCapacity),
+            ):
+                validate_battery_capacity(value)
 
     def test_photo_order_and_count_boundaries(self):
         self.assertEqual(validate_photo_ids([" cover "]), ["cover"])
@@ -98,7 +102,7 @@ class ListingConstraintTests(TestCase):
             preferred_price=400,
             max_price=600,
         )
-        responses = self.listing.responses.filter(rental_request=request)
+        responses = Response.objects.filter(listing=self.listing, rental_request=request)
         for initiator in ResponseInitiator:
             Response.objects.create(
                 listing=self.listing,
@@ -138,14 +142,20 @@ class ListingConstraintTests(TestCase):
             {"status": "draft"},
             {"status": "closed"},
         ):
-            with self.subTest(changes=changes):
-                with self.assertRaises(IntegrityError), transaction.atomic():
-                    Listing.objects.filter(pk=self.listing.pk).update(**changes)
+            with (
+                self.subTest(changes=changes),
+                self.assertRaises(IntegrityError),
+                transaction.atomic(),
+            ):
+                Listing.objects.filter(pk=self.listing.pk).update(**changes)
 
     def test_paused_listing_requires_battery_details(self):
         for changes in ({"battery_count": None}, {"battery_capacity": ""}):
-            with self.subTest(changes=changes):
-                with self.assertRaises(IntegrityError), transaction.atomic():
-                    Listing.objects.filter(pk=self.listing.pk).update(
-                        status=ListingStatus.PAUSED, **changes
-                    )
+            with (
+                self.subTest(changes=changes),
+                self.assertRaises(IntegrityError),
+                transaction.atomic(),
+            ):
+                Listing.objects.filter(pk=self.listing.pk).update(
+                    status=ListingStatus.PAUSED, **changes
+                )

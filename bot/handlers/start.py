@@ -29,8 +29,3 @@ async def back_to_start_handler(callback: CallbackQuery):
         text=START_TEXT,
         reply_markup=start_keyboard,
     )
-
-
-@router.callback_query(F.data == "lend")
-async def lend_handler(callback: CallbackQuery):
-    await callback.answer("Ты выбрал сдачу велосипеда")

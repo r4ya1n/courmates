@@ -12,8 +12,10 @@ from bot.django_setup import setup_django
 
 setup_django()
 
+from bot.handlers.lend import router as lend_router
 from bot.handlers.rent import router as rent_router
 from bot.handlers.start import router as start_router
+from bot.listing.router import router as listing_router
 from bot.middlewares.user import UserMiddleware
 from bot.rental_request.router import router as rental_request_router
 
@@ -34,7 +36,9 @@ async def main():
 
     dp.include_router(start_router)
     dp.include_router(rent_router)
+    dp.include_router(lend_router)
     dp.include_router(rental_request_router)
+    dp.include_router(listing_router)
 
     await dp.start_polling(bot)
 

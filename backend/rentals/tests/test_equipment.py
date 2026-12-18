@@ -32,12 +32,16 @@ class EquipmentServiceTests(TestCase):
 
     def test_unavailable_item_rejects_entire_selection(self):
         for item_id in (self.inactive.pk, self.inactive.pk + 1):
-            with self.subTest(item_id=item_id):
-                with self.assertRaises(EquipmentUnavailable):
-                    validate_equipment_ids([self.lock.pk, item_id])
+            with (
+                self.subTest(item_id=item_id),
+                self.assertRaises(EquipmentUnavailable),
+            ):
+                validate_equipment_ids([self.lock.pk, item_id])
 
     def test_invalid_ids(self):
         for item_id in (True, 1.0, "1", 0, -1, 2**63, None, []):
-            with self.subTest(item_id=item_id):
-                with self.assertRaises(EquipmentUnavailable):
-                    validate_equipment_ids([item_id])
+            with (
+                self.subTest(item_id=item_id),
+                self.assertRaises(EquipmentUnavailable),
+            ):
+                validate_equipment_ids([item_id])
