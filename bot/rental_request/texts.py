@@ -1,8 +1,11 @@
+from datetime import date
 from html import escape
 
 from rentals import exceptions
 from rentals.choices import RentalRequestStatus
 from rentals.models import RentalRequest
+
+from .validators import MAX_DESCRIPTION_LENGTH
 
 EMPTY = """
 📝 <b>Моя заявка</b>
@@ -118,14 +121,58 @@ def dates(preferred_price: int, max_price: int) -> str:
 """.strip()
 
 
-DESCRIPTION = """
+DESCRIPTION = f"""
 📝 <b>Создание заявки</b>
 
 Шаг 6 из 7
 
 💬 <b>Пожелания</b>
 
-Добавить пожелания пока нельзя. Можно вернуться и изменить даты.
+Что важно учесть владельцу велосипеда?
+
+Например, «Нужен второй аккумулятор».
+
+Отправь одно сообщение до {MAX_DESCRIPTION_LENGTH} символов без контактных данных или нажми «Пропустить».
+""".strip()
+
+INVALID_DESCRIPTION = "Отправь текст или нажми «Пропустить»."
+
+
+def description_too_long(length: int) -> str:
+    return f"Сократи пожелания до {MAX_DESCRIPTION_LENGTH} символов. Сейчас {length}."
+
+
+def confirmation(data: dict) -> str:
+    dates = data["dates"]
+    days = ", ".join(
+        date.fromisoformat(day).strftime("%d.%m.%Y") for day in dates[:30]
+    )
+    if len(dates) > 30:
+        days += f" и ещё {len(dates) - 30}"
+
+    description = escape(data["description"]) or "Не указаны"
+
+    return f"""
+📝 <b>Создание заявки</b>
+
+Шаг 7 из 7
+
+<b>Проверь свою заявку</b>
+
+📍 <b>Микрорайон</b>
+{escape(data["microdistrict_name"])}
+
+💰 <b>Бюджет на день</b>
+Желаемая стоимость — {data["preferred_price"]} ₽
+Максимальная стоимость — {data["max_price"]} ₽
+
+📅 <b>Даты аренды ({len(dates)})</b>
+{days}
+
+💬 <b>Пожелания</b>
+{description}
+
+Заявка ещё не опубликована.
 """.strip()
 
 

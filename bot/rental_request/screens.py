@@ -1,4 +1,5 @@
 from datetime import date
+from html import escape
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
@@ -108,8 +109,27 @@ async def dates(
 
 
 async def description(message: Message, state: FSMContext):
-    await message.edit_text(texts.DESCRIPTION, reply_markup=keyboards.navigation())
+    saved = await state.get_value("description") or ""
+    text = texts.DESCRIPTION
+    if saved:
+        text += (
+            f"\n\n<b>Сейчас указано:</b>\n{escape(saved)}\n\n"
+            "«Пропустить» уберёт этот текст."
+        )
+
+    await message.edit_text(text, reply_markup=keyboards.description(has_text=bool(saved)))
     await state.set_state(CreateRequest.description)
+
+
+async def confirmation(message: Message, state: FSMContext):
+    data = await state.get_data()
+    await show_prompt(
+        message,
+        state,
+        texts.confirmation(data),
+        CreateRequest.confirmation,
+        keyboards.navigation(),
+    )
 
 
 async def show_prompt(

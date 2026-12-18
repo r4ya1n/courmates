@@ -78,5 +78,13 @@ def microdistricts(items: list[Microdistrict]) -> InlineKeyboardMarkup:
     return add_navigation(builder)
 
 
+def description(has_text: bool) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    if has_text:
+        builder.button(text="Оставить как есть", callback_data="rent:rental_request:keep")
+    builder.button(text="Пропустить", callback_data="rent:rental_request:skip")
+    return add_navigation(builder)
+
+
 def navigation() -> InlineKeyboardMarkup:
     return add_navigation(InlineKeyboardBuilder())

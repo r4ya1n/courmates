@@ -1,3 +1,6 @@
+MAX_DESCRIPTION_LENGTH = 500
+
+
 def parse_price(text: str | None) -> int | None:
     value = (text or "").strip()
 

@@ -16,7 +16,7 @@ from . import screens, texts
 from .calendar_view import CalendarCallback, week_start
 from .callbacks import LocationCallback
 from .states import CreateRequest
-from .validators import parse_price
+from .validators import MAX_DESCRIPTION_LENGTH, parse_price
 
 router = Router()
 
@@ -26,6 +26,7 @@ PREVIOUS_STEPS = {
     CreateRequest.max_price.state: screens.preferred_price,
     CreateRequest.dates.state: screens.max_price,
     CreateRequest.description.state: screens.dates,
+    CreateRequest.confirmation.state: screens.description,
 }
 
 
@@ -189,6 +190,33 @@ async def select_dates(
     if action == "day":
         selected.symmetric_difference_update([day.isoformat()])
     await screens.dates(message, state, week=week_start(day), selected=selected)
+
+
+@router.message(CreateRequest.description)
+async def set_description(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    if not text:
+        await message.answer(texts.INVALID_DESCRIPTION)
+        return
+
+    if len(text) > MAX_DESCRIPTION_LENGTH:
+        await message.answer(texts.description_too_long(len(text)))
+        return
+
+    await state.update_data(description=text)
+    await screens.confirmation(message, state)
+
+
+@router.callback_query(
+    CreateRequest.description,
+    F.data.in_({"rent:rental_request:skip", "rent:rental_request:keep"}),
+)
+async def description_choice(callback: CallbackQuery, message: Message, state: FSMContext):
+    await callback.answer()
+    if callback.data == "rent:rental_request:skip":
+        await state.update_data(description="")
+
+    await screens.confirmation(message, state)
 
 
 @router.callback_query(F.data == "rent:rental_request:back")
