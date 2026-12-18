@@ -1,5 +1,5 @@
 from datetime import date, datetime, timedelta
-from typing import TypedDict, Unpack
+from typing import NotRequired, TypedDict, Unpack
 
 from django.db import transaction
 from django.db.models import F, QuerySet
@@ -9,8 +9,8 @@ from locations.models import Microdistrict
 from users.models import User
 
 from rentals import exceptions
-from rentals.choices import ListingStatus
-from rentals.models import Listing, ListingDate
+from rentals.choices import ListingStatus, ResponseStatus
+from rentals.models import Listing, ListingDate, Response
 
 from .equipment import validate_equipment_ids
 from .validation import (
@@ -22,6 +22,19 @@ from .validation import (
     validate_photo_ids,
     validate_price,
 )
+
+
+class ListingForm(TypedDict):
+    microdistrict: Microdistrict
+    bike_model: str
+    battery_count: int
+    battery_capacity: str
+    photo_ids: list[str]
+    price_per_day: int
+    dates: list[date]
+    equipment_ids: NotRequired[list[int] | None]
+    custom_equipment: NotRequired[str]
+    description: NotRequired[str]
 
 
 class ListingChanges(TypedDict, total=False):
@@ -59,46 +72,50 @@ def _create_listing_dates(*, listing: Listing, dates: list[date]) -> None:
     )
 
 
+def _publish_listing(listing: Listing, form: ListingForm) -> Listing:
+    if not ListingForm.__required_keys__ <= form.keys() <= ListingForm.__annotations__.keys():
+        raise exceptions.ListingError("Expected a complete listing form")
+
+    validate_microdistrict(form["microdistrict"])
+    validate_price(form["price_per_day"])
+    dates = validate_dates(form["dates"])
+    equipment_ids = form.get("equipment_ids")
+    equipment = validate_equipment_ids([] if equipment_ids is None else equipment_ids)
+
+    listing.microdistrict = form["microdistrict"]
+    listing.bike_model = validate_bike_model(form["bike_model"])
+    listing.battery_count = validate_battery_count(form["battery_count"])
+    listing.battery_capacity = validate_battery_capacity(form["battery_capacity"])
+    listing.photo_ids = validate_photo_ids(form["photo_ids"])
+    listing.price_per_day = form["price_per_day"]
+    listing.custom_equipment = _clean_optional_text(form.get("custom_equipment", ""))
+    listing.description = _clean_optional_text(form.get("description", ""))
+    listing.status = ListingStatus.ACTIVE
+
+    if listing.pk is None:
+        listing.save(force_insert=True)
+    else:
+        Response.objects.filter(listing=listing, status=ResponseStatus.PENDING).update(
+            status=ResponseStatus.ARCHIVED, updated_at=timezone.now()
+        )
+        # The conditional version update already advanced updated_at.
+        listing.save(update_fields=[
+            "microdistrict", "bike_model", "battery_count", "battery_capacity",
+            "photo_ids", "price_per_day", "custom_equipment", "description", "status",
+        ])
+        ListingDate.objects.filter(listing=listing).delete()
+
+    listing.equipment.set(equipment)
+    _create_listing_dates(listing=listing, dates=dates)
+    return _listings_with_details().get(pk=listing.pk)
+
+
 @transaction.atomic
-def create_listing(
-    *,
-    user: User,
-    microdistrict: Microdistrict,
-    bike_model: str,
-    battery_count: int,
-    battery_capacity: str,
-    photo_ids: list[str],
-    price_per_day: int,
-    dates: list[date],
-    equipment_ids: list[int] | None = None,
-    custom_equipment: str = "",
-    description: str = "",
-) -> Listing:
+def create_listing(*, user: User, **form: Unpack[ListingForm]) -> Listing:
     if Listing.objects.filter(owner=user).exists():
         raise exceptions.ListingAlreadyExists("You already have a listing")
 
-    validate_microdistrict(microdistrict)
-    validate_price(price_per_day)
-    unique_dates = validate_dates(dates)
-    equipment = validate_equipment_ids([] if equipment_ids is None else equipment_ids)
-
-    listing = Listing.objects.create(
-        owner=user,
-        microdistrict=microdistrict,
-        bike_model=validate_bike_model(bike_model),
-        battery_count=validate_battery_count(battery_count),
-        battery_capacity=validate_battery_capacity(battery_capacity),
-        photo_ids=validate_photo_ids(photo_ids),
-        price_per_day=price_per_day,
-        custom_equipment=_clean_optional_text(custom_equipment),
-        description=_clean_optional_text(description),
-        status=ListingStatus.ACTIVE,
-    )
-    if equipment:
-        listing.equipment.add(*equipment)
-    _create_listing_dates(listing=listing, dates=unique_dates)
-
-    return _listings_with_details().get(pk=listing.pk)
+    return _publish_listing(Listing(owner=user), form)
 
 
 def _get_listing_for_update(
@@ -118,6 +135,20 @@ def _get_listing_for_update(
         raise exceptions.StaleListing("Listing has changed")
 
     return owned.get()
+
+
+@transaction.atomic
+def recreate_listing(
+    *,
+    user: User,
+    listing_id: int,
+    expected_updated_at: datetime,
+    **form: Unpack[ListingForm],
+) -> Listing:
+    listing = _get_listing_for_update(
+        user=user, listing_id=listing_id, expected_updated_at=expected_updated_at
+    )
+    return _publish_listing(listing, form)
 
 
 @transaction.atomic

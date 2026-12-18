@@ -14,6 +14,7 @@ from rentals.services.listing import (
     create_listing,
     get_listing,
     pause_listing,
+    recreate_listing,
     update_listing,
     update_listing_dates,
 )
@@ -388,3 +389,135 @@ class ListingStatusTests(ListingTestCase):
                 self.assertEqual(Listing.objects.get().status, ListingStatus.PAUSED)
                 place.is_active = True
                 place.save(update_fields=["is_active"])
+
+
+class ListingRecreationTests(ListingTestCase):
+    def setUp(self):
+        super().setUp()
+        self.original = create_listing(
+            **self.data,
+            equipment_ids=[self.lock.pk],
+            description="Залог",
+            custom_equipment="Насос",
+        )
+        self.new_area = Microdistrict.objects.create(
+            district=self.district, name="Центр", latitude=58, longitude=56
+        )
+        self.form = {
+            "user": self.user,
+            "listing_id": self.original.pk,
+            "expected_updated_at": self.original.updated_at,
+            "microdistrict": self.new_area,
+            "bike_model": " V9 ",
+            "battery_count": 1,
+            "battery_capacity": " 60 А·ч ",
+            "photo_ids": ["new", "back"],
+            "price_per_day": 750,
+            "dates": [self.tomorrow],
+        }
+
+    def make_response(self, status: ResponseStatus, initiator: ResponseInitiator) -> Response:
+        author = User.objects.create_user(username=f"{status}_{initiator}")
+        request = create_rental_request(
+            user=author,
+            microdistrict=self.area,
+            preferred_price=400,
+            max_price=500,
+            dates=[self.today],
+        )
+        return Response.objects.create(
+            listing=self.original, rental_request=request, initiator=initiator, status=status
+        )
+
+    def test_replace_all_fields_in_place(self):
+        saved = recreate_listing(
+            **self.form,
+            equipment_ids=[self.helmet.pk],
+            custom_equipment=" Камера ",
+            description=" Без залога ",
+        )
+        self.assertEqual(Listing.objects.count(), 1)
+        self.assertEqual(saved.pk, self.original.pk)
+        self.assertEqual(saved.owner, self.user)
+        self.assertEqual(saved.created_at, self.original.created_at)
+        self.assertGreater(saved.updated_at, self.original.updated_at)
+        self.assertEqual(saved.status, ListingStatus.ACTIVE)
+        self.assertEqual(saved.microdistrict, self.new_area)
+        self.assertEqual(saved.bike_model, "V9")
+        self.assertEqual(saved.battery_count, 1)
+        self.assertEqual(saved.battery_capacity, "60 А·ч")
+        self.assertEqual(saved.photo_ids, ["new", "back"])
+        self.assertEqual(saved.price_per_day, 750)
+        self.assertEqual(saved.custom_equipment, "Камера")
+        self.assertEqual(saved.description, "Без залога")
+        with self.assertNumQueries(0):
+            self.assertEqual(list(saved.equipment.all()), [self.helmet])
+            self.assertEqual([d.date for d in saved.available_dates.all()], [self.tomorrow])
+
+    def test_republish_paused_listing_clears_omitted_fields(self):
+        paused = pause_listing(user=self.user)
+        self.form["expected_updated_at"] = paused.updated_at
+        saved = recreate_listing(**self.form)
+        self.assertEqual(saved.pk, paused.pk)
+        self.assertEqual(saved.status, ListingStatus.ACTIVE)
+        self.assertEqual(list(saved.equipment.all()), [])
+        self.assertEqual(saved.custom_equipment, "")
+        self.assertEqual(saved.description, "")
+
+    def test_only_pending_responses_are_archived_in_both_directions(self):
+        pending = [
+            self.make_response(ResponseStatus.PENDING, initiator)
+            for initiator in ResponseInitiator
+        ]
+        for status in ResponseStatus:
+            if status != ResponseStatus.PENDING:
+                self.make_response(status, ResponseInitiator.RENTER)
+        unchanged = Response.objects.exclude(pk__in=[r.pk for r in pending]).order_by("pk")
+        before = list(unchanged.values())
+        saved = recreate_listing(**self.form)
+        self.assertEqual(list(unchanged.values()), before)
+        for response in pending:
+            response.refresh_from_db()
+            self.assertEqual(response.status, ResponseStatus.ARCHIVED)
+            Response.objects.create(
+                listing=saved,
+                rental_request=response.rental_request,
+                initiator=response.initiator,
+            )
+
+    def test_repeated_confirmation_preserves_new_response(self):
+        saved = recreate_listing(**self.form)
+        response = self.make_response(ResponseStatus.PENDING, ResponseInitiator.OWNER)
+        with self.assertRaises(exceptions.StaleListing):
+            recreate_listing(**self.form)
+        response.refresh_from_db()
+        self.assertEqual(response.status, ResponseStatus.PENDING)
+        self.assertEqual(Listing.objects.get().updated_at, saved.updated_at)
+
+    def test_wrong_owner_and_invalid_form(self):
+        response = self.make_response(ResponseStatus.PENDING, ResponseInitiator.RENTER)
+        self.form["user"] = self.other
+        with self.assertRaises(exceptions.ListingNotFound):
+            recreate_listing(**self.form)
+        self.form["user"] = self.user
+        self.form["photo_ids"] = []
+        with self.assertRaises(exceptions.InvalidPhotoIds):
+            recreate_listing(**self.form)
+        self.assertEqual(Listing.objects.get().updated_at, self.original.updated_at)
+        response.refresh_from_db()
+        self.assertEqual(response.status, ResponseStatus.PENDING)
+
+    def test_date_failure_rolls_back_recreation_and_archiving(self):
+        self.make_response(ResponseStatus.PENDING, ResponseInitiator.RENTER)
+        original = Listing.objects.values().get()
+        response = Response.objects.values().get()
+        dates = list(ListingDate.objects.values())
+        with (
+            patch.object(ListingDate.objects, "bulk_create", side_effect=RuntimeError),
+            self.assertRaises(RuntimeError),
+        ):
+            recreate_listing(**self.form, equipment_ids=[self.helmet.pk])
+        self.assertEqual(Listing.objects.values().get(), original)
+        self.assertEqual(Response.objects.values().get(), response)
+        self.assertEqual(list(ListingDate.objects.values()), dates)
+        self.assertEqual(list(Listing.objects.get().equipment.all()), [self.lock])
