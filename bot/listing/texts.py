@@ -138,13 +138,39 @@ def battery_capacity(mode: str, count: int) -> str:
 """.strip()
 
 
-def equipment(mode: str, capacity: str) -> str:
-    return f"""
+EQUIPMENT_UNAVAILABLE = "Часть комплектации больше недоступна. Проверь выбор."
+INVALID_CUSTOM_EQUIPMENT = "Напиши свой вариант текстом или нажми «Назад»."
+
+
+def equipment(mode: str, capacity: str, custom: str) -> str:
+    text = f"""
 {heading(mode, 6)}
 
 🔋 Ёмкость — {escape(capacity)}
 
-🧰 <b>Комплектация</b>
+🧰 <b>Что отдаёшь вместе с велосипедом?</b>
 
-Выбор комплектации пока в разработке.
+Можно выбрать несколько предметов. Нажми ещё раз, чтобы снять галочку.
 """.strip()
+    if custom:
+        text += f"\n\n<b>Свой вариант</b>\n{escape(custom[:800])}"
+        if len(custom) > 800:
+            text += "…"
+    return text
+
+
+def custom_equipment(mode: str, custom: str) -> str:
+    text = f"""
+{heading(mode, 6)}
+
+🧰 <b>Свой вариант</b>
+
+Перечисли дополнительные предметы одним сообщением. Например, насос и запасная камера.
+""".strip()
+    if custom:
+        text += f"\n\nСейчас указано — {escape(custom[:800])}"
+    return text
+
+
+def photos(mode: str) -> str:
+    return f"{heading(mode, 7)}\n\n📷 <b>Фотографии</b>\n\nЗагрузка фотографий пока в разработке."

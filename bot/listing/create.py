@@ -5,6 +5,7 @@ from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 from locations.services import get_active_microdistricts
 from rentals import exceptions
+from rentals.services.equipment import get_active_equipment, validate_equipment_ids
 from rentals.services.listing import get_listing
 from rentals.services.validation import validate_battery_capacity, validate_bike_model
 from users.models import User
@@ -12,7 +13,7 @@ from users.models import User
 from bot.active_message import reset_flow
 
 from . import screens, texts
-from .callbacks import LocationCallback
+from .callbacks import EquipmentCallback, LocationCallback
 from .states import CreateListing
 from .validators import parse_battery_count
 
@@ -149,10 +150,75 @@ async def set_battery_capacity(message: Message, state: FSMContext):
     await screens.equipment(message, state)
 
 
+@router.callback_query(CreateListing.equipment, EquipmentCallback.filter())
+async def toggle_equipment(
+    callback: CallbackQuery,
+    message: Message,
+    state: FSMContext,
+    callback_data: EquipmentCallback,
+):
+    items = await sync_to_async(get_active_equipment)()
+    selected = set(await state.get_value("equipment_ids", []))
+    if any(item.pk == callback_data.id for item in items):
+        selected.symmetric_difference_update({callback_data.id})
+        await state.update_data(equipment_ids=sorted(selected))
+        await callback.answer()
+    else:
+        await callback.answer(texts.EQUIPMENT_UNAVAILABLE, show_alert=True)
+    await screens.equipment(message, state, items)
+
+
+@router.callback_query(CreateListing.equipment, F.data == "lend:listing:custom")
+async def enter_custom_equipment(
+    callback: CallbackQuery, message: Message, state: FSMContext
+):
+    await callback.answer()
+    await screens.custom_equipment(message, state)
+
+
+@router.message(CreateListing.custom_equipment)
+async def set_custom_equipment(message: Message, state: FSMContext):
+    value = (message.text or "").strip()
+    if not value:
+        await message.answer(texts.INVALID_CUSTOM_EQUIPMENT)
+        return
+    await state.update_data(custom_equipment=value)
+    await screens.equipment(message, state)
+
+
+@router.callback_query(
+    CreateListing.custom_equipment, F.data == "lend:listing:clear_custom"
+)
+async def clear_custom_equipment(
+    callback: CallbackQuery, message: Message, state: FSMContext
+):
+    await callback.answer()
+    await state.update_data(custom_equipment="")
+    await screens.equipment(message, state)
+
+
+@router.callback_query(CreateListing.equipment, F.data == "lend:listing:equipment_done")
+async def finish_equipment(
+    callback: CallbackQuery, message: Message, state: FSMContext
+):
+    selected = await state.get_value("equipment_ids", [])
+    try:
+        await sync_to_async(validate_equipment_ids)(selected)
+    except exceptions.EquipmentUnavailable:
+        await callback.answer(texts.EQUIPMENT_UNAVAILABLE, show_alert=True)
+        await screens.equipment(message, state)
+        return
+
+    await callback.answer()
+    await screens.photos(message, state)
+
+
 PREVIOUS_STEPS = {
     CreateListing.battery_count.state: screens.bike_model,
     CreateListing.battery_capacity.state: screens.battery_count,
     CreateListing.equipment.state: screens.battery_capacity,
+    CreateListing.custom_equipment.state: screens.equipment,
+    CreateListing.photos.state: screens.equipment,
 }
 
 

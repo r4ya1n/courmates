@@ -5,7 +5,8 @@ from asgiref.sync import sync_to_async
 from locations.models import Microdistrict
 from locations.services import get_active_districts
 from rentals.choices import ListingStatus
-from rentals.models import Listing
+from rentals.models import Equipment, Listing
+from rentals.services.equipment import get_active_equipment
 from rentals.services.listing import get_listing
 from users.models import User
 
@@ -83,9 +84,36 @@ async def battery_capacity(message: Message, state: FSMContext) -> None:
     )
 
 
-async def equipment(message: Message, state: FSMContext) -> None:
+async def equipment(
+    message: Message, state: FSMContext, items: list[Equipment] | None = None
+) -> None:
+    if items is None:
+        items = await sync_to_async(get_active_equipment)()
     data = await state.get_data()
-    text = texts.equipment(data["mode"], data["battery_capacity"])
-    await show_prompt(
-        message, state, text, CreateListing.equipment, keyboards.navigation()
+    selected = set(data.get("equipment_ids", []))
+    selected.intersection_update(item.pk for item in items)
+    custom = data.get("custom_equipment", "")
+    text = texts.equipment(data["mode"], data["battery_capacity"], custom)
+    keyboard = keyboards.equipment(items, selected, bool(custom))
+    if await state.get_state() == CreateListing.equipment.state:
+        await _edit(message, text, keyboard)
+    else:
+        await show_prompt(message, state, text, CreateListing.equipment, keyboard)
+    await state.update_data(equipment_ids=sorted(selected))
+
+
+async def custom_equipment(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    custom = data.get("custom_equipment", "")
+    await _edit(
+        message,
+        texts.custom_equipment(data["mode"], custom),
+        keyboards.custom_equipment(bool(custom)),
     )
+    await state.set_state(CreateListing.custom_equipment)
+
+
+async def photos(message: Message, state: FSMContext) -> None:
+    mode = await state.get_value("mode", "create")
+    await _edit(message, texts.photos(mode), keyboards.navigation())
+    await state.set_state(CreateListing.photos)

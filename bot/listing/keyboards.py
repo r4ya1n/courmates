@@ -2,8 +2,9 @@ from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from locations.models import District, Microdistrict
 from rentals.choices import ListingStatus
+from rentals.models import Equipment
 
-from .callbacks import LocationCallback
+from .callbacks import EquipmentCallback, LocationCallback
 
 
 def menu(status: ListingStatus | None) -> InlineKeyboardMarkup:
@@ -58,3 +59,32 @@ def microdistricts(items: list[Microdistrict]) -> InlineKeyboardMarkup:
 
 def navigation() -> InlineKeyboardMarkup:
     return add_navigation(InlineKeyboardBuilder())
+
+
+def equipment(
+    items: list[Equipment], selected: set[int], has_custom: bool
+) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for item in items:
+        builder.button(
+            text=f"✅ {item.name}" if item.pk in selected else item.name,
+            callback_data=EquipmentCallback(id=item.pk),
+        )
+    builder.button(
+        text="✏️ Изменить свой вариант" if has_custom else "➕ Свой вариант",
+        callback_data="lend:listing:custom",
+    )
+    builder.button(
+        text="Готово" if selected or has_custom else "Пропустить",
+        callback_data="lend:listing:equipment_done",
+    )
+    return add_navigation(builder)
+
+
+def custom_equipment(has_custom: bool) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    if has_custom:
+        builder.button(
+            text="Удалить свой вариант", callback_data="lend:listing:clear_custom"
+        )
+    return add_navigation(builder)
