@@ -31,6 +31,7 @@ async def send_screen(
     step: State | None,
 ):
     previous_id = await state.get_value("active_message_id")
+    old_buttons = await state.get_value("old_buttons")
     prompt = await message.answer(text, reply_markup=keyboard)
     if step is None:
         await reset_flow(state, prompt.message_id)
@@ -44,7 +45,7 @@ async def send_screen(
     assert message.bot is not None
     try:
         await message.bot.edit_message_reply_markup(
-            chat_id=message.chat.id, message_id=previous_id
+            chat_id=message.chat.id, message_id=previous_id, reply_markup=old_buttons
         )
     except TelegramBadRequest as error:
         ignored = (

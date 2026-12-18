@@ -63,26 +63,16 @@ def menu(request: RentalRequest | None) -> str:
 def heading(mode: str, step: int) -> str:
     if mode == "edit":
         return "✏️ <b>Редактирование заявки</b>"
-    title = (
-        "🔄 <b>Заполнение заново</b>"
-        if mode == "refill"
-        else "📝 <b>Создание заявки</b>"
-    )
-    return f"{title}\n\nШаг {step} из 7"
+    return f"📝 <b>Создание заявки</b>\n\nШаг {step} из 7"
 
 
 def districts(mode: str) -> str:
-    note = (
-        " До сохранения прежняя заявка останется без изменений."
-        if mode == "refill"
-        else ""
-    )
     return f"""
 {heading(mode, 1)}
 
 📍 <b>В каком районе Перми ты ищешь велосипед?</b>
 
-На следующем шаге ты сможешь выбрать микрорайон.{note}
+На следующем шаге ты сможешь выбрать микрорайон.
 """.strip()
 
 

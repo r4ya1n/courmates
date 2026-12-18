@@ -1,4 +1,6 @@
 from aiogram import F, Router
+from aiogram.fsm.context import FSMContext
+from bot.active_message import reset_flow
 from aiogram.types import CallbackQuery, Message
 
 from bot.keyboards.rent import profile_keyboard, rent_keyboard
@@ -8,12 +10,13 @@ router = Router()
 
 
 @router.callback_query(F.data == "rent")
-async def rent_handler(callback: CallbackQuery):
+async def rent_handler(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
     if not isinstance(callback.message, Message):
         return
 
+    await reset_flow(state, callback.message.message_id)
     await callback.message.edit_text(
         text=RENT_TEXT,
         reply_markup=rent_keyboard,

@@ -40,6 +40,7 @@ PREVIOUS_STEPS = {
 
 
 START_MODES = {
+    "rent:rental_request:schedule": "edit",
     "rent:rental_request:create": "create",
     "rent:rental_request:edit": "edit",
 }
@@ -96,6 +97,10 @@ async def start_creation(
         dates=dates,
         description=request.description,
     )
+    if callback.data == "rent:rental_request:schedule":
+        await state.update_data(before_edit=await state.get_data())
+        await screens.dates(message, state)
+        return
     await screens.confirmation(message, state)
 
 

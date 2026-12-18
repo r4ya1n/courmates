@@ -16,6 +16,10 @@ def menu(status: RentalRequestStatus | None, notify: bool) -> InlineKeyboardMark
         )
     else:
         builder.button(
+            text="📅 Изменить график",
+            callback_data="rent:rental_request:schedule",
+        )
+        builder.button(
             text="✏️ Редактировать",
             callback_data="rent:rental_request:edit",
         )

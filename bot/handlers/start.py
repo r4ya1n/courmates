@@ -1,7 +1,8 @@
 from aiogram import F, Router
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
+from bot.phone import Phone
 
 from bot.active_message import send_screen
 from bot.keyboards.start import start_keyboard
@@ -15,6 +16,8 @@ async def start_handler(
     message: Message,
     state: FSMContext,
 ):
+    if await state.get_state() == Phone.waiting.state:
+        await message.answer("Заполнение отменено.", reply_markup=ReplyKeyboardRemove())
     await send_screen(message, state, START_TEXT, start_keyboard, step=None)
 
 

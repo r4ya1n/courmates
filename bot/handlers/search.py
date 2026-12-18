@@ -161,6 +161,9 @@ async def respond(callback, message, user, state):
     if card.pending:
         await callback.answer("✅ Отклик уже отправлен")
         return
+    if await state.get_state() and (key != card.key or not card.required or not user.phone):
+        await callback.answer("Завершите или отмените заполнение анкеты, чтобы сохранить введённые данные.", show_alert=True)
+        return
     if key != card.key:
         await callback.answer("Условия изменились. Проверьте обновлённое объявление.")
         await send_card(message, state, user, card)
