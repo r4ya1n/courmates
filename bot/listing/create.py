@@ -17,9 +17,11 @@ from rentals.services.validation import (
 from users.models import User
 
 from bot.active_message import reset_flow
+from bot.calendar_view import handle_calendar
 from bot.validators import parse_price
 
 from . import screens, texts
+from .calendar_view import CalendarCallback
 from .callbacks import EquipmentCallback, LocationCallback, RemovePhotoCallback
 from .states import CreateListing
 from .validators import parse_battery_count
@@ -289,6 +291,17 @@ async def keep_price(callback: CallbackQuery, message: Message, state: FSMContex
     await screens.dates(message, state)
 
 
+@router.callback_query(CreateListing.dates, CalendarCallback.filter())
+async def select_dates(
+    callback: CallbackQuery,
+    message: Message,
+    state: FSMContext,
+    callback_data: CalendarCallback,
+):
+    if await handle_calendar(callback, message, state, callback_data):
+        await screens.description(message, state)
+
+
 PREVIOUS_STEPS = {
     CreateListing.battery_count.state: screens.bike_model,
     CreateListing.battery_capacity.state: screens.battery_count,
@@ -297,6 +310,7 @@ PREVIOUS_STEPS = {
     CreateListing.photos.state: screens.equipment,
     CreateListing.price_per_day.state: screens.photos,
     CreateListing.dates.state: screens.price_per_day,
+    CreateListing.description.state: screens.dates,
 }
 
 

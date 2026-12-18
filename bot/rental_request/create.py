@@ -17,10 +17,11 @@ from rentals.services.rental_request import (
 from users.models import User
 
 from bot.active_message import reset_flow
+from bot.calendar_view import handle_calendar
 from bot.validators import parse_price
 
 from . import screens, texts
-from .calendar_view import CalendarCallback, week_start
+from .calendar_view import CalendarCallback
 from .callbacks import LocationCallback
 from .states import CreateRequest
 from .validators import MAX_DESCRIPTION_LENGTH
@@ -225,55 +226,12 @@ async def select_dates(
     state: FSMContext,
     callback_data: CalendarCallback,
 ):
-    action = callback_data.action
-    data = await state.get_data()
-    if action == "ignore":
-        await callback.answer()
+    if not await handle_calendar(callback, message, state, callback_data):
         return
-
-    today = timezone.localdate()
-    selected = set(data["dates"])
-    if action == "done":
-        if not selected:
-            await callback.answer(
-                texts.ERRORS[exceptions.MissingDates], show_alert=True
-            )
-            return
-        if min(selected) < today.isoformat():
-            await callback.answer(texts.ERRORS[exceptions.PastDates], show_alert=True)
-            await screens.dates(message, state)
-            return
-        await callback.answer()
-        if data.get("mode") == "edit":
-            await screens.confirmation(message, state)
-        else:
-            await screens.description(message, state)
-        return
-
-    try:
-        day = date.fromisoformat(callback_data.value)
-    except ValueError:
-        await callback.answer("Некорректная дата.")
-        return
-
-    current = week_start(date.fromisoformat(data["calendar_week"]))
-    offset = (day - current).days
-    if action == "week":
-        if offset not in (-7, 7) or day < week_start(today):
-            await callback.answer()
-            return
-    elif offset not in range(7):
-        await callback.answer()
-        return
-    elif day < today:
-        await callback.answer(texts.ERRORS[exceptions.PastDates], show_alert=True)
-        await screens.dates(message, state)
-        return
-
-    await callback.answer()
-    if action == "day":
-        selected.symmetric_difference_update([day.isoformat()])
-    await screens.dates(message, state, week=week_start(day), selected=selected)
+    if await state.get_value("mode") == "edit":
+        await screens.confirmation(message, state)
+    else:
+        await screens.description(message, state)
 
 
 @router.message(CreateRequest.description)

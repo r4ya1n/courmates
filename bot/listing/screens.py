@@ -11,8 +11,10 @@ from rentals.services.listing import get_listing
 from users.models import User
 
 from bot.active_message import show_prompt
+from bot.calendar_view import show_calendar
 
 from . import keyboards, texts
+from .calendar_view import CalendarCallback
 from .states import CreateListing
 
 
@@ -138,4 +140,10 @@ async def price_per_day(message: Message, state: FSMContext) -> None:
 async def dates(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     text = texts.dates(data["mode"], data["price_per_day"])
-    await show_prompt(message, state, text, CreateListing.dates, keyboards.navigation())
+    await show_calendar(message, state, text, CreateListing.dates, CalendarCallback)
+
+
+async def description(message: Message, state: FSMContext) -> None:
+    mode = await state.get_value("mode", "create")
+    await _edit(message, texts.description(mode), keyboards.navigation())
+    await state.set_state(CreateListing.description)
