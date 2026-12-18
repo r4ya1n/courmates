@@ -24,13 +24,7 @@ from bot.middlewares.user import UserMiddleware
 from bot.rental_request.router import router as rental_request_router
 
 
-async def main():
-    bot = Bot(
-        token=BOT_TOKEN,
-        default=DefaultBotProperties(
-            parse_mode=ParseMode.HTML,
-        ),
-    )
+def build_dispatcher():
     dp = Dispatcher(events_isolation=SimpleEventIsolation(), disable_fsm=True)
 
     # Collect album updates before the per-user FSM lock serializes them.
@@ -51,6 +45,17 @@ async def main():
     dp.include_router(rental_request_router)
     dp.include_router(listing_router)
 
+    return dp
+
+
+async def main():
+    bot = Bot(
+        token=BOT_TOKEN,
+        default=DefaultBotProperties(
+            parse_mode=ParseMode.HTML,
+        ),
+    )
+    dp = build_dispatcher()
     await dp.start_polling(bot)
 
 
