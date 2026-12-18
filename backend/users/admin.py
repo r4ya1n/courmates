@@ -13,3 +13,8 @@ class CustomUserAdmin(UserAdmin):
         "telegram_username",
         "date_joined"
     )
+
+    fieldsets = (*UserAdmin.fieldsets, ("Telegram", {
+        "fields": ("telegram_id", "telegram_username", "phone", "notify_matches"),
+    }))
+    readonly_fields = ("telegram_id", "telegram_username", "phone")
