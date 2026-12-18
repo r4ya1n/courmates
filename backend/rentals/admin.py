@@ -29,10 +29,18 @@ class RentalRequestDateInline(admin.TabularInline):
     
 @admin.register(Listing)
 class ListingAdmin(admin.ModelAdmin):
+    filter_horizontal = ("equipment",)
+
+    @admin.display(description="Фотографии")
+    def photo_count(self, obj: Listing) -> int:
+        return len(obj.photo_ids) if isinstance(obj.photo_ids, list) else 0
+
     list_display = (
         "id",
         "owner",
         "bike_model",
+        "battery_count",
+        "photo_count",
         "microdistrict",
         "price_per_day",
         "status",
