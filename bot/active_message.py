@@ -9,6 +9,8 @@ async def is_active_message(callback: CallbackQuery, state: FSMContext) -> bool:
     if isinstance(callback.message, Message) and callback.message.message_id == active_id:
         return True
 
+    if isinstance(callback.message, Message) and (callback.data or "").startswith(("photos:", "apply:", "open:")):
+        return True
     if active_id is None:
         await callback.answer("Меню устарело. Отправь /start, чтобы открыть новое.")
     else:
