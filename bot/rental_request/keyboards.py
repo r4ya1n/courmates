@@ -47,10 +47,10 @@ def menu(status: RentalRequestStatus | None) -> InlineKeyboardMarkup:
 
 
 def add_navigation(
-    builder: InlineKeyboardBuilder, back: str | None = None
+    builder: InlineKeyboardBuilder, *, back: bool = True
 ) -> InlineKeyboardMarkup:
     if back:
-        builder.button(text="← Назад", callback_data=f"rent:rental_request:back:{back}")
+        builder.button(text="← Назад", callback_data="rent:rental_request:back")
     builder.button(text="❌ Отмена", callback_data="rent:rental_request:cancel")
     builder.adjust(1)
     return builder.as_markup()
@@ -65,7 +65,7 @@ def districts(items: list[District]) -> InlineKeyboardMarkup:
             text=item.name,
             callback_data=LocationCallback(kind="district", id=item.pk),
         )
-    return add_navigation(builder)
+    return add_navigation(builder, back=False)
 
 
 def microdistricts(items: list[Microdistrict]) -> InlineKeyboardMarkup:
@@ -75,8 +75,8 @@ def microdistricts(items: list[Microdistrict]) -> InlineKeyboardMarkup:
             text=item.name,
             callback_data=LocationCallback(kind="microdistrict", id=item.pk),
         )
-    return add_navigation(builder, back="district")
+    return add_navigation(builder)
 
 
-def navigation(back: str) -> InlineKeyboardMarkup:
-    return add_navigation(InlineKeyboardBuilder(), back)
+def navigation() -> InlineKeyboardMarkup:
+    return add_navigation(InlineKeyboardBuilder())

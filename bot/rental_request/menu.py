@@ -19,12 +19,19 @@ ACTIONS = {
 }
 
 
-@router.callback_query(F.data.in_({"rent:rental_request", *ACTIONS}))
+@router.callback_query(F.data == "rent:rental_request")
 async def show_menu(callback: CallbackQuery, message: Message, user: User):
-    action = ACTIONS.get(callback.data or "")
+    await callback.answer()
+    await screens.menu(message, user)
+
+
+@router.callback_query(F.data.in_(ACTIONS))
+async def change_status(callback: CallbackQuery, message: Message, user: User):
+    assert callback.data is not None
+    action = ACTIONS[callback.data]
+
     try:
-        if action:
-            await sync_to_async(action)(user=user)
+        await sync_to_async(action)(user=user)
     except RentalRequestError as error:
         text = texts.ERRORS.get(type(error), "Не удалось изменить статус заявки.")
         await callback.answer(text, show_alert=True)

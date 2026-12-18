@@ -1,4 +1,4 @@
-from aiogram import Bot, F, Router
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
@@ -12,6 +12,13 @@ from .states import CreateRequest
 from .validators import parse_price
 
 router = Router()
+
+PREVIOUS_STEPS = {
+    CreateRequest.microdistrict.state: screens.districts,
+    CreateRequest.preferred_price.state: screens.microdistricts,
+    CreateRequest.max_price.state: screens.preferred_price,
+    CreateRequest.dates.state: screens.max_price,
+}
 
 
 @router.callback_query(F.data == "rent:rental_request:create")
@@ -32,15 +39,12 @@ async def start_creation(
     await screens.districts(message, state, districts)
 
 
-@router.callback_query(
-    CreateRequest.microdistrict, F.data == "rent:rental_request:back:district"
-)
 @router.callback_query(CreateRequest.district, F.data == "rent:rental_request:refresh")
-async def back_to_districts(
+async def refresh_districts(
     callback: CallbackQuery, message: Message, state: FSMContext
 ):
     districts = await sync_to_async(get_active_districts)()
-    if not districts and callback.data == "rent:rental_request:refresh":
+    if not districts:
         await callback.answer(texts.NO_DISTRICTS, show_alert=True)
         return
 
@@ -73,17 +77,6 @@ async def select_district(
     await screens.microdistricts(message, state, items)
 
 
-async def unavailable_district(
-    callback: CallbackQuery, message: Message, state: FSMContext
-):
-    await callback.answer(texts.DISTRICT_UNAVAILABLE, show_alert=True)
-    districts = await sync_to_async(get_active_districts)()
-    await state.update_data(
-        district_id=None, microdistrict_id=None, microdistrict_name=None
-    )
-    await screens.districts(message, state, districts)
-
-
 @router.callback_query(
     CreateRequest.microdistrict, LocationCallback.filter(F.kind == "microdistrict")
 )
@@ -96,7 +89,8 @@ async def select_microdistrict(
     data = await state.get_data()
     items = await sync_to_async(get_active_microdistricts)(data["district_id"])
     if not items:
-        await unavailable_district(callback, message, state)
+        await callback.answer(texts.DISTRICT_UNAVAILABLE, show_alert=True)
+        await screens.unavailable_district(message, state)
         return
 
     item = next((item for item in items if item.pk == callback_data.id), None)
@@ -106,49 +100,49 @@ async def select_microdistrict(
 
     await callback.answer()
     await state.update_data(microdistrict_id=item.pk, microdistrict_name=item.name)
-    await screens.preferred_price(message, state, item.name)
+    await screens.preferred_price(message, state)
 
 
 @router.message(CreateRequest.preferred_price)
-async def set_preferred_price(message: Message, state: FSMContext, bot: Bot):
+@router.message(CreateRequest.max_price)
+async def set_price(message: Message, state: FSMContext):
     price = parse_price(message.text)
     if price is None:
         await message.answer(texts.INVALID_PRICE)
         return
 
     data = await state.get_data()
-    if data.get("max_price") is not None and price > data["max_price"]:
-        await state.update_data(max_price=None)
-    await state.update_data(preferred_price=price)
-    await screens.max_price(message, state, price, bot)
+    current_state = await state.get_state()
 
-
-@router.callback_query(
-    CreateRequest.preferred_price, F.data == "rent:rental_request:back:microdistrict"
-)
-async def back_to_microdistricts(
-    callback: CallbackQuery, message: Message, state: FSMContext
-):
-    data = await state.get_data()
-    items = await sync_to_async(get_active_microdistricts)(data["district_id"])
-    if not items:
-        await unavailable_district(callback, message, state)
+    if current_state == CreateRequest.preferred_price.state:
+        maximum = data.get("max_price")
+        if maximum is not None and price > maximum:
+            maximum = None
+        await state.update_data(preferred_price=price, max_price=maximum)
+        await screens.max_price(message, state)
         return
 
-    if not any(item.pk == data.get("microdistrict_id") for item in items):
-        await state.update_data(microdistrict_id=None, microdistrict_name=None)
+    if price < data["preferred_price"]:
+        await message.answer(texts.INVALID_MAX_PRICE)
+        return
 
-    await callback.answer()
-    await screens.microdistricts(message, state, items)
+    await state.update_data(max_price=price)
+    await screens.dates(message, state)
 
 
-@router.callback_query(
-    CreateRequest.max_price, F.data == "rent:rental_request:back:preferred_price"
-)
-async def back_to_price(callback: CallbackQuery, message: Message, state: FSMContext):
-    data = await state.get_data()
-    await callback.answer()
-    await screens.preferred_price(message, state, data["microdistrict_name"])
+@router.callback_query(F.data == "rent:rental_request:back")
+async def go_back(callback: CallbackQuery, message: Message, state: FSMContext):
+    current_state = await state.get_state()
+    previous_screen = PREVIOUS_STEPS.get(current_state)
+    if previous_screen is None:
+        await callback.answer("Нельзя вернуться назад.")
+        return
+
+    alert = await previous_screen(message, state)
+    if alert:
+        await callback.answer(alert, show_alert=True)
+    else:
+        await callback.answer()
 
 
 @router.callback_query(
