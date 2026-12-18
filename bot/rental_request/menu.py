@@ -50,3 +50,11 @@ async def cancel(
     await reset_flow(state, message.message_id)
     await callback.answer()
     await screens.menu(message, user)
+
+
+@router.callback_query(F.data == "rent:rental_request:notify")
+async def toggle_notifications(callback: CallbackQuery, message: Message, user: User):
+    user.notify_matches = not user.notify_matches
+    await user.asave(update_fields=["notify_matches"])
+    await callback.answer()
+    await screens.menu(message, user)

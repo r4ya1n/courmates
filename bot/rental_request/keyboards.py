@@ -6,7 +6,7 @@ from rentals.choices import RentalRequestStatus
 from .callbacks import LocationCallback
 
 
-def menu(status: RentalRequestStatus | None) -> InlineKeyboardMarkup:
+def menu(status: RentalRequestStatus | None, notify: bool) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
 
     if status is None:
@@ -21,10 +21,9 @@ def menu(status: RentalRequestStatus | None) -> InlineKeyboardMarkup:
         )
 
         builder.button(
-            text="🔄 Заполнить заново",
-            callback_data="rent:rental_request:refill",
+            text="🔔 Уведомления включены" if notify else "🔕 Уведомления выключены",
+            callback_data="rent:rental_request:notify",
         )
-
         if status == RentalRequestStatus.ACTIVE:
             builder.button(
                 text="⏸ Приостановить поиск",

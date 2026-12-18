@@ -23,7 +23,7 @@ async def menu(message: Message, user: User):
     status = RentalRequestStatus(request.status) if request else None
     try:
         await message.edit_text(
-            texts.menu(request), reply_markup=keyboards.menu(status)
+            texts.menu(request), reply_markup=keyboards.menu(status, user.notify_matches)
         )
     except TelegramBadRequest as error:
         if "message is not modified" not in error.message:

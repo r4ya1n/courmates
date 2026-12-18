@@ -27,6 +27,7 @@ from rentals.services.validation import (
 )
 from users.models import User
 
+from bot.phone import request_phone
 from bot.active_message import reset_flow
 from bot.calendar_view import handle_calendar
 from bot.validators import parse_price
@@ -513,11 +514,19 @@ async def publish(
         await callback.answer("Эта кнопка устарела.")
         return
 
+    if not user.phone:
+        await request_phone(callback, message, state, "owner")
+        return
+    await finish(message, user, state, callback.answer)
+
+
+async def finish(message: Message, user: User, state: FSMContext, answer):
+    data = await state.get_data()
     try:
         listing = await sync_to_async(_publish)(user, data)
     except exceptions.ListingError as error:
         text = texts.ERRORS.get(type(error), "Не удалось сохранить объявление.")
-        await callback.answer(text, show_alert=True)
+        await answer(text)
         retry = SAVE_ERROR_SCREENS.get(type(error))
         if retry:
             if data["mode"] == "edit":
@@ -529,11 +538,11 @@ async def publish(
         return
 
     if listing is None:
-        await callback.answer("Изменений нет.")
+        await answer("Изменений нет.")
         return
 
     await reset_flow(state, message.message_id)
-    await callback.answer(
+    await answer(
         "✅ Изменения сохранены!"
         if data["mode"] == "edit"
         else "✅ Объявление опубликовано!"

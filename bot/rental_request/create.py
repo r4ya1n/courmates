@@ -16,6 +16,7 @@ from rentals.services.rental_request import (
 )
 from users.models import User
 
+from bot.phone import request_phone
 from bot.active_message import reset_flow
 from bot.calendar_view import handle_calendar
 from bot.validators import parse_price
@@ -41,7 +42,6 @@ PREVIOUS_STEPS = {
 START_MODES = {
     "rent:rental_request:create": "create",
     "rent:rental_request:edit": "edit",
-    "rent:rental_request:refill": "refill",
 }
 
 
@@ -280,10 +280,19 @@ async def publish(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
 ):
     data = await state.get_data()
-    updating = data.get("mode") in ("edit", "refill")
+    updating = data.get("mode") == "edit"
     if updating != (callback.data == "rent:rental_request:save"):
         await callback.answer("Эта кнопка устарела.")
         return
+    if not user.phone:
+        await request_phone(callback, message, state, "renter")
+        return
+    await finish(message, user, state, callback.answer)
+
+
+async def finish(message: Message, user: User, state: FSMContext, answer):
+    data = await state.get_data()
+    updating = data.get("mode") == "edit"
     save = update_rental_request if updating else create_rental_request
     try:
         microdistrict = await Microdistrict.objects.filter(
@@ -304,15 +313,15 @@ async def publish(
         exceptions.RentalRequestAlreadyExists,
         exceptions.RentalRequestNotFound,
     ) as error:
-        await callback.answer(texts.ERRORS[type(error)], show_alert=True)
+        await answer(texts.ERRORS[type(error)])
     except exceptions.RentalRequestError as error:
-        await callback.answer(texts.ERRORS[type(error)], show_alert=True)
+        await answer(texts.ERRORS[type(error)])
         if data.get("mode") == "edit":
             await state.update_data(before_edit=data)
         await SAVE_ERROR_SCREENS[type(error)](message, state)
         return
     else:
-        await callback.answer(
+        await answer(
             "✅ Изменения сохранены!" if updating else "✅ Заявка опубликована!"
         )
 
