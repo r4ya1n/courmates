@@ -4,7 +4,7 @@ from locations.models import District, Microdistrict
 from rentals.choices import ListingStatus
 from rentals.models import Equipment
 
-from .callbacks import EquipmentCallback, LocationCallback
+from .callbacks import EquipmentCallback, LocationCallback, RemovePhotoCallback
 
 
 def menu(status: ListingStatus | None) -> InlineKeyboardMarkup:
@@ -87,4 +87,18 @@ def custom_equipment(has_custom: bool) -> InlineKeyboardMarkup:
         builder.button(
             text="Удалить свой вариант", callback_data="lend:listing:clear_custom"
         )
+    return add_navigation(builder)
+
+
+def photos(count: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for index in range(count):
+        builder.button(
+            text="🗑 Удалить фото 1 (обложка)"
+            if index == 0
+            else f"🗑 Удалить фото {index + 1}",
+            callback_data=RemovePhotoCallback(index=index, count=count),
+        )
+    if count:
+        builder.button(text="Готово", callback_data="lend:listing:photos_done")
     return add_navigation(builder)

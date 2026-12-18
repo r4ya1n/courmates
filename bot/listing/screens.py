@@ -113,7 +113,19 @@ async def custom_equipment(message: Message, state: FSMContext) -> None:
     await state.set_state(CreateListing.custom_equipment)
 
 
-async def photos(message: Message, state: FSMContext) -> None:
+async def photos(message: Message, state: FSMContext, *, skipped: int = 0) -> None:
+    data = await state.get_data()
+    count = len(data.get("photo_ids", []))
+    await show_prompt(
+        message,
+        state,
+        texts.photos(data["mode"], count, skipped),
+        CreateListing.photos,
+        keyboards.photos(count),
+    )
+
+
+async def price_per_day(message: Message, state: FSMContext) -> None:
     mode = await state.get_value("mode", "create")
-    await _edit(message, texts.photos(mode), keyboards.navigation())
-    await state.set_state(CreateListing.photos)
+    await _edit(message, texts.price_per_day(mode), keyboards.navigation())
+    await state.set_state(CreateListing.price_per_day)

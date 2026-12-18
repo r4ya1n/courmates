@@ -1,3 +1,5 @@
+from collections.abc import Awaitable, Callable
+
 from aiogram import F, Router
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
@@ -7,13 +9,17 @@ from locations.services import get_active_microdistricts
 from rentals import exceptions
 from rentals.services.equipment import get_active_equipment, validate_equipment_ids
 from rentals.services.listing import get_listing
-from rentals.services.validation import validate_battery_capacity, validate_bike_model
+from rentals.services.validation import (
+    validate_battery_capacity,
+    validate_bike_model,
+    validate_photo_ids,
+)
 from users.models import User
 
 from bot.active_message import reset_flow
 
 from . import screens, texts
-from .callbacks import EquipmentCallback, LocationCallback
+from .callbacks import EquipmentCallback, LocationCallback, RemovePhotoCallback
 from .states import CreateListing
 from .validators import parse_battery_count
 
@@ -213,12 +219,61 @@ async def finish_equipment(
     await screens.photos(message, state)
 
 
+@router.message(CreateListing.photos)
+async def add_photos(
+    message: Message,
+    state: FSMContext,
+    collect_album: Callable[[], Awaitable[list[Message]]] | None = None,
+):
+    items = await collect_album() if collect_album else [message]
+    incoming = [item.photo[-1].file_id for item in items if item.photo]
+    if not incoming:
+        await message.answer(texts.INVALID_PHOTO)
+        return
+
+    photos = await state.get_value("photo_ids", [])
+    accepted = incoming[: 5 - len(photos)]
+    await state.update_data(photo_ids=photos + accepted)
+    await screens.photos(message, state, skipped=len(items) - len(accepted))
+
+
+@router.callback_query(CreateListing.photos, RemovePhotoCallback.filter())
+async def remove_photo(
+    callback: CallbackQuery,
+    message: Message,
+    state: FSMContext,
+    callback_data: RemovePhotoCallback,
+):
+    photos = await state.get_value("photo_ids", [])
+    index = callback_data.index
+    if callback_data.count != len(photos) or index >= len(photos):
+        await callback.answer(texts.STALE_PHOTO, show_alert=True)
+        return
+
+    await callback.answer()
+    await state.update_data(photo_ids=photos[:index] + photos[index + 1 :])
+    await screens.photos(message, state)
+
+
+@router.callback_query(CreateListing.photos, F.data == "lend:listing:photos_done")
+async def finish_photos(callback: CallbackQuery, message: Message, state: FSMContext):
+    try:
+        validate_photo_ids(await state.get_value("photo_ids", []))
+    except exceptions.InvalidPhotoIds:
+        await callback.answer(texts.MISSING_PHOTOS, show_alert=True)
+        return
+
+    await callback.answer()
+    await screens.price_per_day(message, state)
+
+
 PREVIOUS_STEPS = {
     CreateListing.battery_count.state: screens.bike_model,
     CreateListing.battery_capacity.state: screens.battery_count,
     CreateListing.equipment.state: screens.battery_capacity,
     CreateListing.custom_equipment.state: screens.equipment,
     CreateListing.photos.state: screens.equipment,
+    CreateListing.price_per_day.state: screens.photos,
 }
 
 

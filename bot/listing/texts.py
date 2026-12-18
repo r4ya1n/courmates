@@ -172,5 +172,27 @@ def custom_equipment(mode: str, custom: str) -> str:
     return text
 
 
-def photos(mode: str) -> str:
-    return f"{heading(mode, 7)}\n\n📷 <b>Фотографии</b>\n\nЗагрузка фотографий пока в разработке."
+INVALID_PHOTO = "Отправь фотографию через галерею Telegram."
+MISSING_PHOTOS = "Добавь хотя бы одну фотографию."
+STALE_PHOTO = "Список фотографий изменился. Выбери фото ещё раз."
+
+
+def photos(mode: str, count: int, skipped: int = 0) -> str:
+    text = f"""
+{heading(mode, 7)}
+
+📷 <b>Фотографии велосипеда</b>
+
+Отправь от 1 до 5 фотографий по одной или альбомом. Первое фото станет обложкой.
+
+Добавлено — {count} из 5
+""".strip()
+    if skipped:
+        text += f"\n\nПропущено — {skipped}. Принимаю только фотографии, максимум 5."
+    if count == 5:
+        text += "\n\nЧтобы добавить другое фото, сначала удали одно из списка."
+    return text
+
+
+def price_per_day(mode: str) -> str:
+    return f"{heading(mode, 8)}\n\n💰 <b>Стоимость за день</b>\n\nВвод цены пока в разработке."

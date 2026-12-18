@@ -16,6 +16,7 @@ from bot.handlers.lend import router as lend_router
 from bot.handlers.rent import router as rent_router
 from bot.handlers.start import router as start_router
 from bot.listing.router import router as listing_router
+from bot.middlewares.album import ListingAlbumMiddleware
 from bot.middlewares.user import UserMiddleware
 from bot.rental_request.router import router as rental_request_router
 
@@ -27,7 +28,11 @@ async def main():
             parse_mode=ParseMode.HTML,
         ),
     )
-    dp = Dispatcher(events_isolation=SimpleEventIsolation())
+    dp = Dispatcher(events_isolation=SimpleEventIsolation(), disable_fsm=True)
+
+    # Collect album updates before the per-user FSM lock serializes them.
+    dp.update.outer_middleware(ListingAlbumMiddleware(dp.fsm))
+    dp.update.outer_middleware(dp.fsm)
 
     dp.message.filter(F.chat.type == ChatType.PRIVATE)
     dp.callback_query.filter(F.message.chat.type == ChatType.PRIVATE, is_active_message)
