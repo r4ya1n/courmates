@@ -102,3 +102,10 @@ def photos(count: int) -> InlineKeyboardMarkup:
     if count:
         builder.button(text="Готово", callback_data="lend:listing:photos_done")
     return add_navigation(builder)
+
+
+def price_per_day(price: int | None) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    if price is not None:
+        builder.button(text=f"Оставить {price} ₽", callback_data="lend:listing:keep_price")
+    return add_navigation(builder)

@@ -194,5 +194,26 @@ def photos(mode: str, count: int, skipped: int = 0) -> str:
     return text
 
 
+INVALID_PRICE = "Введи сумму больше нуля в целых рублях. Например, 650."
+
+
 def price_per_day(mode: str) -> str:
-    return f"{heading(mode, 8)}\n\n💰 <b>Стоимость за день</b>\n\nВвод цены пока в разработке."
+    return f"""
+{heading(mode, 8)}
+
+💰 <b>Сколько стоит день аренды?</b>
+
+Напиши сумму в рублях без копеек. Например, 650.
+""".strip()
+
+
+def dates(mode: str, price: int) -> str:
+    return f"""
+{heading(mode, 9)}
+
+💰 {price} ₽ в день
+
+📅 <b>Свободные даты</b>
+
+Выбор дат пока в разработке.
+""".strip()

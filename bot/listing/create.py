@@ -17,6 +17,7 @@ from rentals.services.validation import (
 from users.models import User
 
 from bot.active_message import reset_flow
+from bot.validators import parse_price
 
 from . import screens, texts
 from .callbacks import EquipmentCallback, LocationCallback, RemovePhotoCallback
@@ -267,6 +268,27 @@ async def finish_photos(callback: CallbackQuery, message: Message, state: FSMCon
     await screens.price_per_day(message, state)
 
 
+@router.message(CreateListing.price_per_day)
+async def set_price_per_day(message: Message, state: FSMContext):
+    price = parse_price(message.text)
+    if price is None:
+        await message.answer(texts.INVALID_PRICE)
+        return
+
+    await state.update_data(price_per_day=price)
+    await screens.dates(message, state)
+
+
+@router.callback_query(CreateListing.price_per_day, F.data == "lend:listing:keep_price")
+async def keep_price(callback: CallbackQuery, message: Message, state: FSMContext):
+    if not await state.get_value("price_per_day"):
+        await callback.answer(texts.INVALID_PRICE, show_alert=True)
+        return
+
+    await callback.answer()
+    await screens.dates(message, state)
+
+
 PREVIOUS_STEPS = {
     CreateListing.battery_count.state: screens.bike_model,
     CreateListing.battery_capacity.state: screens.battery_count,
@@ -274,6 +296,7 @@ PREVIOUS_STEPS = {
     CreateListing.custom_equipment.state: screens.equipment,
     CreateListing.photos.state: screens.equipment,
     CreateListing.price_per_day.state: screens.photos,
+    CreateListing.dates.state: screens.price_per_day,
 }
 
 

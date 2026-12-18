@@ -126,6 +126,16 @@ async def photos(message: Message, state: FSMContext, *, skipped: int = 0) -> No
 
 
 async def price_per_day(message: Message, state: FSMContext) -> None:
-    mode = await state.get_value("mode", "create")
-    await _edit(message, texts.price_per_day(mode), keyboards.navigation())
+    data = await state.get_data()
+    await _edit(
+        message,
+        texts.price_per_day(data["mode"]),
+        keyboards.price_per_day(data.get("price_per_day")),
+    )
     await state.set_state(CreateListing.price_per_day)
+
+
+async def dates(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    text = texts.dates(data["mode"], data["price_per_day"])
+    await show_prompt(message, state, text, CreateListing.dates, keyboards.navigation())

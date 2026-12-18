@@ -17,12 +17,13 @@ from rentals.services.rental_request import (
 from users.models import User
 
 from bot.active_message import reset_flow
+from bot.validators import parse_price
 
 from . import screens, texts
 from .calendar_view import CalendarCallback, week_start
 from .callbacks import LocationCallback
 from .states import CreateRequest
-from .validators import MAX_DESCRIPTION_LENGTH, parse_price
+from .validators import MAX_DESCRIPTION_LENGTH
 
 router = Router()
 
