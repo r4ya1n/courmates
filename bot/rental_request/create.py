@@ -1,12 +1,17 @@
+from datetime import date
+
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
+from django.utils import timezone
 from locations.services import get_active_districts, get_active_microdistricts
+from rentals import exceptions
 from rentals.services.rental_request import get_rental_request
 from users.models import User
 
 from . import screens, texts
+from .calendar_view import CalendarCallback, week_start
 from .callbacks import LocationCallback
 from .states import CreateRequest
 from .validators import parse_price
@@ -18,6 +23,7 @@ PREVIOUS_STEPS = {
     CreateRequest.preferred_price.state: screens.microdistricts,
     CreateRequest.max_price.state: screens.preferred_price,
     CreateRequest.dates.state: screens.max_price,
+    CreateRequest.description.state: screens.dates,
 }
 
 
@@ -128,6 +134,59 @@ async def set_price(message: Message, state: FSMContext):
 
     await state.update_data(max_price=price)
     await screens.dates(message, state)
+
+
+@router.callback_query(CreateRequest.dates, CalendarCallback.filter())
+async def select_dates(
+    callback: CallbackQuery,
+    message: Message,
+    state: FSMContext,
+    callback_data: CalendarCallback,
+):
+    action = callback_data.action
+    data = await state.get_data()
+    if action == "ignore" or message.message_id != data["price_message_id"]:
+        await callback.answer()
+        return
+
+    today = timezone.localdate()
+    selected = set(data["dates"])
+    if action == "done":
+        if not selected:
+            await callback.answer(texts.ERRORS[exceptions.MissingDates], show_alert=True)
+            return
+        if min(selected) < today.isoformat():
+            await callback.answer(texts.ERRORS[exceptions.PastDates], show_alert=True)
+            await screens.dates(message, state)
+            return
+        await callback.answer()
+        await screens.description(message, state)
+        return
+
+    try:
+        day = date.fromisoformat(callback_data.value)
+    except ValueError:
+        await callback.answer("Некорректная дата.")
+        return
+
+    current = week_start(date.fromisoformat(data["calendar_week"]))
+    offset = (day - current).days
+    if action == "week":
+        if offset not in (-7, 7) or day < week_start(today):
+            await callback.answer()
+            return
+    elif offset not in range(7):
+        await callback.answer()
+        return
+    elif day < today:
+        await callback.answer(texts.ERRORS[exceptions.PastDates], show_alert=True)
+        await screens.dates(message, state)
+        return
+
+    await callback.answer()
+    if action == "day":
+        selected.symmetric_difference_update([day.isoformat()])
+    await screens.dates(message, state, week=week_start(day), selected=selected)
 
 
 @router.callback_query(F.data == "rent:rental_request:back")
