@@ -1,11 +1,19 @@
+from typing import TYPE_CHECKING
+
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
 from rentals.choices import ListingStatus
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
 
 class Listing(models.Model):
+    if TYPE_CHECKING:
+        available_dates: RelatedManager[ListingDate]
+
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -26,15 +34,12 @@ class Listing(models.Model):
     )
 
     battery_count = models.PositiveSmallIntegerField(
-        null=True,
-        blank=True,
         validators=[MinValueValidator(1)],
         verbose_name="Количество аккумуляторов",
     )
 
     battery_capacity = models.CharField(
         max_length=100,
-        blank=True,
         verbose_name="Ёмкость аккумуляторов",
     )
 
@@ -106,11 +111,8 @@ class Listing(models.Model):
                 name="listing_valid_status",
             ),
             models.CheckConstraint(
-                condition=(
-                    models.Q(status=ListingStatus.PAUSED)
-                    | (models.Q(battery_count__isnull=False) & ~models.Q(battery_capacity=""))
-                ),
-                name="active_listing_requires_batteries",
+                condition=~models.Q(battery_capacity=""),
+                name="listing_nonempty_battery_capacity",
             ),
         )
 

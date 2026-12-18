@@ -44,13 +44,13 @@ def _validate_listing_field(
     field = Listing._meta.get_field(name)
     assert isinstance(field, Field)
     try:
-        field.run_validators(value)
+        field.clean(value, None)
     except ValidationError as error:
         raise error_type(f"Invalid {name}") from error
 
 
 def validate_bike_model(bike_model: object) -> str:
-    if not isinstance(bike_model, str) or not bike_model.strip():
+    if not isinstance(bike_model, str):
         raise exceptions.InvalidBikeModel("Bike model is required")
 
     value = bike_model.strip()
@@ -67,7 +67,7 @@ def validate_battery_count(battery_count: object) -> int:
 
 
 def validate_battery_capacity(battery_capacity: object) -> str:
-    if not isinstance(battery_capacity, str) or not battery_capacity.strip():
+    if not isinstance(battery_capacity, str):
         raise exceptions.InvalidBatteryCapacity("Battery capacity is required")
 
     value = battery_capacity.strip()
@@ -81,7 +81,8 @@ def validate_photo_ids(photo_ids: object) -> list[str]:
 
     result: list[str] = []
     for photo_id in photo_ids:
-        if not isinstance(photo_id, str) or not photo_id.strip():
+        value = photo_id.strip() if isinstance(photo_id, str) else ""
+        if not value:
             raise exceptions.InvalidPhotoIds("Photo IDs must be non-empty strings")
-        result.append(photo_id.strip())
+        result.append(value)
     return result

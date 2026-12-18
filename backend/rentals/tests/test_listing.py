@@ -78,6 +78,9 @@ class ListingConstraintTests(TestCase):
                 owner=self.listing.owner,
                 microdistrict=self.listing.microdistrict,
                 bike_model="V9",
+                battery_count=1,
+                battery_capacity="30 А·ч",
+                photo_ids=["test_photo"],
                 price_per_day=600,
                 status=ListingStatus.PAUSED,
             )
@@ -139,9 +142,10 @@ class ListingConstraintTests(TestCase):
                 with self.assertRaises(IntegrityError), transaction.atomic():
                     Listing.objects.filter(pk=self.listing.pk).update(**changes)
 
-    def test_paused_listing_can_lack_battery_details(self):
-        Listing.objects.filter(pk=self.listing.pk).update(
-            status=ListingStatus.PAUSED, battery_count=None, battery_capacity=""
-        )
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            Listing.objects.filter(pk=self.listing.pk).update(status=ListingStatus.ACTIVE)
+    def test_paused_listing_requires_battery_details(self):
+        for changes in ({"battery_count": None}, {"battery_capacity": ""}):
+            with self.subTest(changes=changes):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Listing.objects.filter(pk=self.listing.pk).update(
+                        status=ListingStatus.PAUSED, **changes
+                    )

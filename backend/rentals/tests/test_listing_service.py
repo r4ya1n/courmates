@@ -10,8 +10,10 @@ from rentals import exceptions
 from rentals.choices import ListingStatus, ResponseInitiator, ResponseStatus
 from rentals.models import Equipment, Listing, ListingDate, Response
 from rentals.services.listing import (
+    activate_listing,
     create_listing,
     get_listing,
+    pause_listing,
     update_listing,
     update_listing_dates,
 )
@@ -141,9 +143,11 @@ class ListingServiceTests(ListingTestCase):
                 place.save(update_fields=["is_active"])
 
     def test_creation_rolls_back_if_dates_fail(self):
-        with patch.object(ListingDate.objects, "bulk_create", side_effect=RuntimeError):
-            with self.assertRaises(RuntimeError):
-                create_listing(**self.data, equipment_ids=[self.lock.pk])
+        with (
+            patch.object(ListingDate.objects, "bulk_create", side_effect=RuntimeError),
+            self.assertRaises(RuntimeError),
+        ):
+            create_listing(**self.data, equipment_ids=[self.lock.pk])
         self.assertFalse(Listing.objects.exists())
         self.assertFalse(ListingDate.objects.exists())
         self.assertFalse(Listing.equipment.through.objects.exists())
@@ -239,10 +243,22 @@ class ListingUpdateTests(ListingTestCase):
 
     def test_cannot_change_owner_or_edit_another_users_listing(self):
         with self.assertRaises(exceptions.ListingNotFound):
-            update_listing(**{**self.edit, "user": self.other}, description="Чужое")
-        for field in ("owner", "owner_id", "status", "created_at"):
+            update_listing(
+                user=self.other,
+                listing_id=self.listing.pk,
+                expected_updated_at=self.listing.updated_at,
+                description="Чужое",
+            )
+        for field, value in (
+            ("owner", self.other),
+            ("owner_id", self.other.pk),
+            ("status", ListingStatus.PAUSED),
+            ("created_at", self.listing.created_at - timedelta(days=1)),
+        ):
+            payload = self.edit.copy()
+            payload[field] = value
             with self.subTest(field=field), self.assertRaises(exceptions.ListingError):
-                update_listing(**self.edit, **{field: self.other})
+                update_listing(**payload)
         self.assertEqual(Listing.objects.get().owner, self.user)
 
     def test_invalid_changes_leave_version_intact(self):
@@ -258,14 +274,117 @@ class ListingUpdateTests(ListingTestCase):
         self.assertEqual(Listing.objects.get().updated_at, self.listing.updated_at)
 
     def test_date_failure_rolls_back_all_changes(self):
-        with patch.object(ListingDate.objects, "bulk_create", side_effect=RuntimeError):
-            with self.assertRaises(RuntimeError):
-                update_listing(
-                    **self.edit, equipment_ids=[self.helmet.pk],
-                    price_per_day=900, dates=[self.tomorrow],
-                )
+        with (
+            patch.object(ListingDate.objects, "bulk_create", side_effect=RuntimeError),
+            self.assertRaises(RuntimeError),
+        ):
+            update_listing(
+                **self.edit,
+                equipment_ids=[self.helmet.pk],
+                price_per_day=900,
+                dates=[self.tomorrow],
+            )
         saved = Listing.objects.get()
         self.assertEqual(saved.updated_at, self.listing.updated_at)
         self.assertEqual(saved.price_per_day, 500)
         self.assertEqual(list(saved.equipment.all()), [self.lock])
         self.assertEqual([d.date for d in saved.available_dates.all()], [self.today])
+
+
+class ListingStatusTests(ListingTestCase):
+    def setUp(self):
+        super().setUp()
+        self.listing = create_listing(**self.data, equipment_ids=[self.lock.pk])
+
+    def test_pause_and_activate_preserve_details_and_responses(self):
+        for author, status in (
+            (self.other, ResponseStatus.PENDING),
+            (User.objects.create_user(username="renter"), ResponseStatus.ACCEPTED),
+        ):
+            request = create_rental_request(
+                user=author,
+                microdistrict=self.area,
+                preferred_price=400,
+                max_price=500,
+                dates=[self.today],
+            )
+            Response.objects.create(
+                listing=self.listing,
+                rental_request=request,
+                initiator=ResponseInitiator.RENTER,
+                status=status,
+            )
+        responses = Response.objects.order_by("pk").values()
+        original = list(responses)
+        self.lock.is_active = False
+        self.lock.save(update_fields=["is_active"])
+        previous = self.listing
+        for change, expected in (
+            (pause_listing, ListingStatus.PAUSED),
+            (activate_listing, ListingStatus.ACTIVE),
+        ):
+            changed = change(user=self.user)
+            self.assertEqual(changed.pk, self.listing.pk)
+            self.assertEqual(changed.status, expected)
+            self.assertGreater(changed.updated_at, previous.updated_at)
+            self.assertEqual(changed.created_at, self.listing.created_at)
+            self.assertEqual(changed.photo_ids, self.listing.photo_ids)
+            self.assertEqual(list(responses.all()), original)
+            with self.assertNumQueries(0):
+                self.assertEqual(list(changed.equipment.all()), [self.lock])
+                self.assertEqual(
+                    [day.date for day in changed.available_dates.all()],
+                    [self.today, self.tomorrow],
+                )
+            previous = changed
+
+    def test_repeated_transitions(self):
+        with self.assertRaises(exceptions.ListingAlreadyActive):
+            activate_listing(user=self.user)
+        paused = pause_listing(user=self.user)
+        with self.assertRaises(exceptions.ListingAlreadyPaused):
+            pause_listing(user=self.user)
+        self.assertEqual(Listing.objects.get().updated_at, paused.updated_at)
+
+    def test_user_without_listing(self):
+        for change in (pause_listing, activate_listing):
+            with self.assertRaises(exceptions.ListingNotFound):
+                change(user=self.other)
+        self.assertEqual(Listing.objects.get().updated_at, self.listing.updated_at)
+
+    def test_expired_schedule_requires_new_dates(self):
+        later = self.tomorrow + timedelta(days=1)
+        with patch("rentals.services.listing.timezone.localdate", return_value=later):
+            self.assertEqual(Listing.objects.get().status, ListingStatus.ACTIVE)
+            paused = pause_listing(user=self.user)
+            with self.assertRaises(exceptions.MissingDates):
+                activate_listing(user=self.user)
+            saved = Listing.objects.get()
+            self.assertEqual(saved.status, ListingStatus.PAUSED)
+            self.assertEqual(saved.updated_at, paused.updated_at)
+            update_listing_dates(
+                user=self.user, listing_id=paused.pk,
+                expected_updated_at=paused.updated_at, dates=[later],
+            )
+            self.assertEqual(activate_listing(user=self.user).status, ListingStatus.ACTIVE)
+
+    def test_past_dates_are_preserved_if_today_is_available(self):
+        pause_listing(user=self.user)
+        with patch("rentals.services.listing.timezone.localdate", return_value=self.tomorrow):
+            active = activate_listing(user=self.user)
+        self.assertEqual(active.status, ListingStatus.ACTIVE)
+        self.assertEqual(
+            [day.date for day in active.available_dates.all()], [self.today, self.tomorrow]
+        )
+
+    def test_activation_rechecks_location(self):
+        pause_listing(user=self.user)
+        for place in (self.city, self.district, self.area):
+            with self.subTest(place=type(place).__name__):
+                place.is_active = False
+                place.save(update_fields=["is_active"])
+                with self.assertRaises(exceptions.MicrodistrictUnavailable):
+                    activate_listing(user=self.user)
+                self.assertEqual(Listing.objects.get().status, ListingStatus.PAUSED)
+                place.is_active = True
+                place.save(update_fields=["is_active"])

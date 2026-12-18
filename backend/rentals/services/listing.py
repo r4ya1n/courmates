@@ -2,7 +2,8 @@ from datetime import date, datetime, timedelta
 from typing import TypedDict, Unpack
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import F, QuerySet
+from django.db.models.functions import Greatest
 from django.utils import timezone
 from locations.models import Microdistrict
 from users.models import User
@@ -178,3 +179,39 @@ def update_listing_dates(
         expected_updated_at=expected_updated_at,
         dates=dates,
     )
+
+
+def _get_listing_for_status_change(*, user: User, target: ListingStatus) -> Listing:
+    owned = Listing.objects.filter(owner=user)
+    # Reserve the transition before validation so concurrent requests cannot both win.
+    next_version = Greatest(F("updated_at") + timedelta(microseconds=1), timezone.now())
+    if not owned.exclude(status=target).update(updated_at=next_version):
+        if not owned.exists():
+            raise exceptions.ListingNotFound("Listing not found")
+        if target == ListingStatus.PAUSED:
+            raise exceptions.ListingAlreadyPaused("Listing is already paused")
+        raise exceptions.ListingAlreadyActive("Listing is already active")
+
+    return _listings_with_details().get(owner=user)
+
+
+@transaction.atomic
+def pause_listing(*, user: User) -> Listing:
+    listing = _get_listing_for_status_change(user=user, target=ListingStatus.PAUSED)
+    listing.status = ListingStatus.PAUSED
+    listing.save(update_fields=["status"])
+    return listing
+
+
+@transaction.atomic
+def activate_listing(*, user: User) -> Listing:
+    listing = _get_listing_for_status_change(user=user, target=ListingStatus.ACTIVE)
+    validate_microdistrict(listing.microdistrict)
+
+    today = timezone.localdate()
+    if not any(day.date >= today for day in listing.available_dates.all()):
+        raise exceptions.MissingDates("Listing has no current or future dates")
+
+    listing.status = ListingStatus.ACTIVE
+    listing.save(update_fields=["status"])
+    return listing
