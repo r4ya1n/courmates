@@ -109,3 +109,14 @@ def price_per_day(price: int | None) -> InlineKeyboardMarkup:
     if price is not None:
         builder.button(text=f"Оставить {price} ₽", callback_data="lend:listing:keep_price")
     return add_navigation(builder)
+
+
+def description(has_text: bool) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    if has_text:
+        builder.button(text="Оставить как есть", callback_data="lend:listing:keep")
+    builder.button(
+        text="Убрать условия" if has_text else "Пропустить",
+        callback_data="lend:listing:skip",
+    )
+    return add_navigation(builder)

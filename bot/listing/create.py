@@ -24,7 +24,7 @@ from . import screens, texts
 from .calendar_view import CalendarCallback
 from .callbacks import EquipmentCallback, LocationCallback, RemovePhotoCallback
 from .states import CreateListing
-from .validators import parse_battery_count
+from .validators import MAX_DESCRIPTION_LENGTH, parse_battery_count
 
 router = Router()
 
@@ -302,6 +302,33 @@ async def select_dates(
         await screens.description(message, state)
 
 
+@router.message(CreateListing.description)
+async def set_description(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    if not text:
+        await message.answer(texts.INVALID_DESCRIPTION)
+        return
+    if len(text) > MAX_DESCRIPTION_LENGTH:
+        await message.answer(texts.description_too_long(len(text)))
+        return
+
+    await state.update_data(description=text)
+    await screens.confirmation(message, state)
+
+
+@router.callback_query(
+    CreateListing.description,
+    F.data.in_({"lend:listing:skip", "lend:listing:keep"}),
+)
+async def description_choice(
+    callback: CallbackQuery, message: Message, state: FSMContext
+):
+    await callback.answer()
+    if callback.data == "lend:listing:skip":
+        await state.update_data(description="")
+    await screens.confirmation(message, state)
+
+
 PREVIOUS_STEPS = {
     CreateListing.battery_count.state: screens.bike_model,
     CreateListing.battery_capacity.state: screens.battery_count,
@@ -311,6 +338,7 @@ PREVIOUS_STEPS = {
     CreateListing.price_per_day.state: screens.photos,
     CreateListing.dates.state: screens.price_per_day,
     CreateListing.description.state: screens.dates,
+    CreateListing.confirmation.state: screens.description,
 }
 
 

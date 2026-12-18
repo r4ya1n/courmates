@@ -5,6 +5,8 @@ from rentals import exceptions
 from rentals.choices import ListingStatus
 from rentals.models import Listing
 
+from .validators import MAX_DESCRIPTION_LENGTH
+
 EMPTY = """
 📝 <b>Моё объявление</b>
 
@@ -219,5 +221,34 @@ def dates(mode: str, price: int) -> str:
 """.strip()
 
 
-def description(mode: str) -> str:
-    return f"{heading(mode, 10)}\n\n💬 <b>Условия аренды</b>\n\nВвод условий пока в разработке."
+INVALID_DESCRIPTION = "Отправь условия текстом или выбери действие под сообщением."
+
+
+def description_too_long(length: int) -> str:
+    return f"Сократи текст до {MAX_DESCRIPTION_LENGTH} символов. Сейчас {length}."
+
+
+def description(mode: str, saved: str) -> str:
+    text = f"""
+{heading(mode, 10)}
+
+💬 <b>Условия аренды</b>
+
+Укажи, когда можно забрать и вернуть велосипед, нужен ли залог и сколько он составляет.
+
+Отправь одно сообщение до {MAX_DESCRIPTION_LENGTH} символов без контактных данных.
+""".strip()
+    if saved:
+        return f"{text}\n\n<b>Сейчас указано</b>\n{escape(saved)}"
+    return f"{text}\n\nЕсли условий нет, нажми «Пропустить»."
+
+
+def confirmation(mode: str, description: str) -> str:
+    return f"""
+{heading(mode, 11)}
+
+💬 <b>Условия аренды</b>
+{escape(description) or "Не указаны"}
+
+Предпросмотр и публикация пока в разработке.
+""".strip()

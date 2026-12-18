@@ -144,6 +144,19 @@ async def dates(message: Message, state: FSMContext) -> None:
 
 
 async def description(message: Message, state: FSMContext) -> None:
-    mode = await state.get_value("mode", "create")
-    await _edit(message, texts.description(mode), keyboards.navigation())
+    data = await state.get_data()
+    saved = data.get("description", "")
+    await _edit(
+        message,
+        texts.description(data["mode"], saved),
+        keyboards.description(bool(saved)),
+    )
     await state.set_state(CreateListing.description)
+
+
+async def confirmation(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    text = texts.confirmation(data["mode"], data.get("description", ""))
+    await show_prompt(
+        message, state, text, CreateListing.confirmation, keyboards.navigation()
+    )
