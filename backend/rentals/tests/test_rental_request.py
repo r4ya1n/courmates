@@ -7,7 +7,7 @@ from django.utils import timezone
 from locations.models import City, District, Microdistrict
 from users.models import User
 
-from rentals.choices import PublicationStatus, RentalRequestStatus, ResponseInitiator
+from rentals.choices import ListingStatus, RentalRequestStatus, ResponseInitiator
 from rentals.models import Listing, RentalRequest, RentalRequestDate, Response
 from rentals.services.rental_request import (
     activate_rental_request,
@@ -204,8 +204,11 @@ class RentalRequestServiceTests(TestCase):
             owner=self.other,
             microdistrict=self.area,
             bike_model="V8",
+            battery_count=1,
+            battery_capacity="30 А·ч",
+            photo_ids=["test_photo"],
             price_per_day=500,
-            status=PublicationStatus.ACTIVE,
+            status=ListingStatus.ACTIVE,
         )
         response = Response.objects.create(
             listing=listing, rental_request=original, initiator=ResponseInitiator.RENTER

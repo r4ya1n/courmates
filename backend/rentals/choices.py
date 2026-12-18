@@ -6,11 +6,9 @@ class RentalRequestStatus(models.TextChoices):
     PAUSED = "paused", "Приостановлена"
 
 
-class PublicationStatus(models.TextChoices):
-    DRAFT = "draft", "Черновик"
+class ListingStatus(models.TextChoices):
     ACTIVE = "active", "Активно"
     PAUSED = "paused", "Приостановлено"
-    CLOSED = "closed", "Закрыто"
 
 
 class ResponseStatus(models.TextChoices):

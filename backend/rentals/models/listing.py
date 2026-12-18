@@ -2,7 +2,7 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
-from rentals.choices import PublicationStatus
+from rentals.choices import ListingStatus
 
 
 class Listing(models.Model):
@@ -25,6 +25,31 @@ class Listing(models.Model):
         verbose_name="Модель велосипеда",
     )
 
+    battery_count = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+        verbose_name="Количество аккумуляторов",
+    )
+
+    battery_capacity = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name="Ёмкость аккумуляторов",
+    )
+
+    equipment = models.ManyToManyField(
+        "rentals.Equipment",
+        related_name="listings",
+        blank=True,
+        verbose_name="Комплектация",
+    )
+
+    custom_equipment = models.TextField(
+        blank=True,
+        verbose_name="Дополнительная комплектация",
+    )
+
     price_per_day = models.PositiveIntegerField(
         validators=[MinValueValidator(1)],
         verbose_name="Стоимость за день",
@@ -43,8 +68,8 @@ class Listing(models.Model):
 
     status = models.CharField(
         max_length=20,
-        choices=PublicationStatus.choices,
-        default=PublicationStatus.DRAFT,
+        choices=ListingStatus.choices,
+        default=ListingStatus.ACTIVE,
         verbose_name="Статус",
     )
 
@@ -66,13 +91,32 @@ class Listing(models.Model):
         constraints = (
             models.UniqueConstraint(
                 fields=["owner"],
-                condition=models.Q(status=PublicationStatus.ACTIVE),
-                name="unique_active_listing_per_owner",
+                name="unique_listing_per_owner",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(price_per_day__gt=0),
+                name="listing_positive_price",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(battery_count__gt=0),
+                name="listing_positive_battery_count",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=ListingStatus.values),
+                name="listing_valid_status",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status=ListingStatus.PAUSED)
+                    | (models.Q(battery_count__isnull=False) & ~models.Q(battery_capacity=""))
+                ),
+                name="active_listing_requires_batteries",
             ),
         )
 
     def __str__(self):
         return f"{self.bike_model} — {self.price_per_day} ₽/день"
+
 
 class ListingDate(models.Model):
     listing = models.ForeignKey(

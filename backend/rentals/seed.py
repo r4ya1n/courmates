@@ -10,7 +10,7 @@ from locations.models import Microdistrict
 from users.models import User
 
 from rentals.choices import (
-    PublicationStatus,
+    ListingStatus,
     RentalRequestStatus,
     ResponseInitiator,
     ResponseStatus,
@@ -243,13 +243,15 @@ with transaction.atomic():
 
         listing, _ = Listing.objects.update_or_create(
             owner=users[owner],
-            status=PublicationStatus.ACTIVE,
             defaults={
+                "status": ListingStatus.ACTIVE,
+                "battery_count": 2,
+                "battery_capacity": "2 по 30 А·ч",
                 "bike_model": bike,
                 "microdistrict": microdistrict,
                 "price_per_day": price,
                 "description": description,
-                "photo_ids": [],
+                "photo_ids": [f"test_photo_{owner}"],
             },
         )
 
