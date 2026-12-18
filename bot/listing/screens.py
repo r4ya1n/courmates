@@ -113,7 +113,7 @@ async def battery_count(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     text = texts.battery_count(data["mode"], data["bike_model"])
     await show_prompt(
-        message, state, text, CreateListing.battery_count, keyboards.navigation()
+        message, state, text, CreateListing.battery_count, keyboards.battery_count()
     )
 
 

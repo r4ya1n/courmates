@@ -166,3 +166,12 @@ def confirmation(mode: str, token: str) -> InlineKeyboardMarkup:
     )
     builder.button(text="✏️ Редактировать", callback_data="lend:listing:fields")
     return add_navigation(builder)
+
+
+def battery_count():
+    builder = InlineKeyboardBuilder()
+    for label in ("1", "2", "3", "Другое"):
+        builder.button(text=label, callback_data="lend:listing:count:" + label)
+    builder.button(text="← Назад", callback_data="lend:listing:back")
+    builder.button(text="❌ Отмена", callback_data="lend:listing:cancel")
+    return builder.adjust(3, 1).as_markup()

@@ -601,3 +601,14 @@ async def fields(callback: CallbackQuery, message: Message):
 async def preview(callback: CallbackQuery, message: Message, state: FSMContext):
     await callback.answer()
     await screens.confirmation(message, state)
+
+
+@router.callback_query(CreateListing.battery_count, F.data.regexp("^lend:listing:count:([123]|Другое)$"))
+async def choose_count(callback: CallbackQuery, message: Message, state: FSMContext):
+    await callback.answer()
+    value = callback.data.split(":")[-1]
+    if value == "Другое":
+        await message.edit_text("Введите количество аккумуляторов числом.", reply_markup=keyboards.navigation())
+        return
+    await state.update_data(battery_count=int(value))
+    await next_step(message, state, screens.battery_capacity)
