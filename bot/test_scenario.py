@@ -3,6 +3,7 @@ from itertools import count
 from unittest.mock import patch
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramForbiddenError
 from aiogram.types import Message, Update
 from django.test import TestCase
 from django.utils import timezone
@@ -29,6 +30,8 @@ class Scenario(TestCase):
             if method.__api_method__ == "answerCallbackQuery":
                 return True
             uid = method.chat_id
+            if uid == 2 and "Новый отклик" in (getattr(method, "text", "") or "") and blocked:
+                raise TelegramForbiddenError(method=method, message="blocked")
             mid = getattr(method, "message_id", None) or next(sequence)
             text = getattr(method, "text", None) or getattr(method, "caption", None) or ""
             markup = getattr(method, "reply_markup", None)
@@ -61,6 +64,7 @@ class Scenario(TestCase):
                 })
             await dp.feed_update(bot, update)
 
+        blocked = False
         with patch.object(Bot, "__call__", send):
             for uid, role, section in [(1, "rent", "rental_request"), (2, "lend", "listing")]:
                 prefix = f"#{role}:{section}"
@@ -72,6 +76,8 @@ class Scenario(TestCase):
                 ]
                 steps += [prefix + ":calendar:day:" + timezone.localdate().isoformat(),
                           prefix + ":calendar:done", prefix + ":skip", prefix + ":publish", "phone"]
+                if uid == 1:
+                    renter_steps = steps[3:]
                 for value in steps:
                     await event(uid, value)
             self.assertEqual(await Listing.objects.acount(), 1)
@@ -89,4 +95,13 @@ class Scenario(TestCase):
             self.assertEqual((await Response.objects.aget()).status, "accepted")
             for uid, other in [(1,2), (2,1)]:
                 self.assertTrue(any(f"+7900000000{other}" in t for u, t in messages if u == uid))
+            for value in ["/start", "#rent", "#rent:search", "#browse:all", "#apply:", *renter_steps]:
+                await event(3, value)
+            self.assertEqual(await Response.objects.acount(), 1)
+            self.assertTrue(any(k.startswith("apply:") for k in screens[3][1]))
+            blocked = True
+            with self.assertLogs(level="WARNING"):
+                await event(3, "#apply:")
+            self.assertEqual(await Response.objects.acount(), 2)
+            self.assertFalse(any("+79000000002" in t for u, t in messages if u == 3))
         await bot.session.close()
