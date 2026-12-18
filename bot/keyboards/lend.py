@@ -3,9 +3,9 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 lend_keyboard = InlineKeyboardMarkup(
     inline_keyboard=[
         [
-            InlineKeyboardButton(text="🔍 Поиск", callback_data="lend:search"),
+            InlineKeyboardButton(text="🔍 Поиск напарника", callback_data="lend:search"),
             InlineKeyboardButton(
-                text="📝 Моё объявление", callback_data="lend:listing"
+                text="🚲 Мой байк", callback_data="lend:listing"
             ),
         ],
         [
@@ -14,4 +14,8 @@ lend_keyboard = InlineKeyboardMarkup(
         ],
         [InlineKeyboardButton(text="← Назад", callback_data="back_to_start")],
     ]
+)
+
+back_keyboard = InlineKeyboardMarkup(
+    inline_keyboard=[[InlineKeyboardButton(text="← Назад", callback_data="lend")]]
 )

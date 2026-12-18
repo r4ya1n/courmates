@@ -3,7 +3,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from bot.active_message import send_screen
-from bot.keyboards.lend import lend_keyboard
+from bot.keyboards.lend import back_keyboard, lend_keyboard
 from bot.texts.lend import IN_DEVELOPMENT, LEND_TEXT
 
 router = Router()
@@ -24,4 +24,6 @@ async def lend_handler(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data.in_({"lend:search", "lend:responses", "lend:profile"}))
 async def section_in_development(callback: CallbackQuery):
-    await callback.answer(IN_DEVELOPMENT)
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.edit_text(IN_DEVELOPMENT, reply_markup=back_keyboard)
