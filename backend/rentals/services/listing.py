@@ -96,10 +96,13 @@ def _publish_listing(listing: Listing, form: ListingForm) -> Listing:
         listing.save(force_insert=True)
     else:
         Response.objects.filter(listing=listing, status=ResponseStatus.PENDING).update(
-            status=ResponseStatus.ARCHIVED, updated_at=timezone.now()
+            status=ResponseStatus.EXPIRED, updated_at=timezone.now()
         )
+        listing.publication += 1
+        listing.published_at = timezone.now()
         # The conditional version update already advanced updated_at.
         listing.save(update_fields=[
+            "publication", "published_at",
             "microdistrict", "bike_model", "battery_count", "battery_capacity",
             "photo_ids", "price_per_day", "custom_equipment", "description", "status",
         ])

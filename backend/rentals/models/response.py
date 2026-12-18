@@ -9,6 +9,9 @@ from .rental_request import RentalRequest
 
 
 class Response(models.Model):
+    publication = models.PositiveIntegerField(default=1, editable=False)
+    owner_archived = models.BooleanField(default=False)
+    renter_archived = models.BooleanField(default=False)
     listing = models.ForeignKey(
         Listing,
         on_delete=models.CASCADE,
@@ -58,9 +61,9 @@ class Response(models.Model):
 
         constraints = (
             models.UniqueConstraint(
-                fields=["listing", "rental_request"],
-                condition=~models.Q(status=ResponseStatus.ARCHIVED),
-                name="unique_non_archived_response_per_pair",
+                fields=["listing", "rental_request", "publication"],
+                condition=models.Q(status__in=["pending", "accepted", "rejected"]),
+                name="unique_blocking_response_per_publication",
             ),
         )
 

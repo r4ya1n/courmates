@@ -11,6 +11,8 @@ if TYPE_CHECKING:
 
 
 class Listing(models.Model):
+    publication = models.PositiveIntegerField(default=1, editable=False)
+    published_at = models.DateTimeField(null=True, editable=False)
     if TYPE_CHECKING:
         available_dates: RelatedManager[ListingDate]
 

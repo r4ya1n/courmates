@@ -478,7 +478,7 @@ class ListingRecreationTests(ListingTestCase):
         self.assertEqual(list(unchanged.values()), before)
         for response in pending:
             response.refresh_from_db()
-            self.assertEqual(response.status, ResponseStatus.ARCHIVED)
+            self.assertEqual(response.status, ResponseStatus.EXPIRED)
             Response.objects.create(
                 listing=saved,
                 rental_request=response.rental_request,

@@ -17,6 +17,7 @@ class ResponseStatus(models.TextChoices):
     REJECTED = "rejected", "Отклонён"
     CANCELLED = "cancelled", "Отозван"
     ARCHIVED = "archived", "В архиве"
+    EXPIRED = "expired", "Неактуален"
 
 
 class ResponseInitiator(models.TextChoices):

@@ -67,6 +67,7 @@ class RentalRequest(models.Model):
         ordering = ("-created_at",)
 
         constraints = (
+            models.CheckConstraint(condition=models.Q(preferred_price__gt=0), name="request_positive_price"),
             models.CheckConstraint(
                 condition=models.Q(
                     preferred_price__lte=models.F("max_price"),

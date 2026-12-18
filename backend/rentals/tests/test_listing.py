@@ -95,7 +95,7 @@ class ListingConstraintTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             ListingDate.objects.create(listing=self.listing, date=today)
 
-    def test_only_archived_responses_allow_another_response(self):
+    def test_blocking_responses_prevent_duplicates(self):
         request = RentalRequest.objects.create(
             author=User.objects.create_user(username="renter"),
             microdistrict=self.listing.microdistrict,
@@ -117,11 +117,12 @@ class ListingConstraintTests(TestCase):
             initiator=ResponseInitiator.RENTER,
         )
         self.assertEqual(responses.count(), 3)
+        Response.objects.create(listing=self.listing, rental_request=request,
+                                initiator=ResponseInitiator.RENTER, status=ResponseStatus.CANCELLED)
         for status in (
             ResponseStatus.PENDING,
             ResponseStatus.ACCEPTED,
             ResponseStatus.REJECTED,
-            ResponseStatus.CANCELLED,
         ):
             with self.subTest(status=status):
                 current.status = status
