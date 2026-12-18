@@ -1,13 +1,14 @@
 from datetime import date
 
 from django.db import transaction
-from django.utils import timezone
 from locations.models import Microdistrict
 from users.models import User
 
 from rentals import exceptions
 from rentals.choices import RentalRequestStatus
 from rentals.models import RentalRequest, RentalRequestDate
+
+from .validation import validate_dates, validate_microdistrict, validate_price
 
 
 def get_rental_request(
@@ -30,33 +31,16 @@ def _validate_rental_request(
     dates: list[date],
 ) -> list[date]:
 
-    if not Microdistrict.objects.filter(
-        pk=microdistrict.pk,
-        is_active=True,
-        district__is_active=True,
-        district__city__is_active=True,
-    ).exists():
-        raise exceptions.MicrodistrictUnavailable(
-            "Selected microdistrict is unavailable"
-        )
-
-    if preferred_price <= 0 or max_price <= 0:
-        raise exceptions.NonPositivePrice("Prices must be positive")
+    validate_microdistrict(microdistrict)
+    validate_price(preferred_price)
+    validate_price(max_price)
 
     if preferred_price > max_price:
         raise exceptions.InvalidPriceRange(
             "Preferred price cannot exceed maximum price"
         )
 
-    if not dates:
-        raise exceptions.MissingDates("Please select at least one date")
-
-    today = timezone.localdate()
-
-    if any(day < today for day in dates):
-        raise exceptions.PastDates("Cannot select past dates")
-
-    return sorted(set(dates))
+    return validate_dates(dates)
 
 
 def _create_rental_request_dates(

@@ -7,6 +7,7 @@ from django.utils import timezone
 from locations.models import City, District, Microdistrict
 from users.models import User
 
+from rentals import exceptions
 from rentals.choices import ListingStatus, RentalRequestStatus, ResponseInitiator
 from rentals.models import Listing, RentalRequest, RentalRequestDate, Response
 from rentals.services.rental_request import (
@@ -81,19 +82,31 @@ class RentalRequestServiceTests(TestCase):
         self.assertEqual(request.description, "Курьер")
 
     def test_invalid_budget(self):
-        for preferred, maximum in [(0, 700), (-1, 700), (500, 0), (701, 700)]:
+        for preferred, maximum, error in [
+            (0, 700, exceptions.NonPositivePrice),
+            (-1, 700, exceptions.NonPositivePrice),
+            (500, 0, exceptions.NonPositivePrice),
+            (True, 700, exceptions.NonPositivePrice),
+            (500, 700.5, exceptions.NonPositivePrice),
+            (701, 700, exceptions.InvalidPriceRange),
+        ]:
             with self.subTest(preferred=preferred, maximum=maximum):
                 self.data.update(preferred_price=preferred, max_price=maximum)
-                with self.assertRaises(ValueError):
+                with self.assertRaises(error):
                     create_rental_request(**self.data)
                 self.assertFalse(RentalRequest.objects.exists())
 
-    def test_empty_or_partly_expired_schedule(self):
+    def test_invalid_schedule(self):
         yesterday = self.today - timedelta(days=1)
-        for dates in [[], [yesterday, self.tomorrow]]:
+        for dates, error in [
+            ([], exceptions.MissingDates),
+            ([yesterday, self.tomorrow], exceptions.PastDates),
+            ([self.today.isoformat()], exceptions.InvalidDates),
+            ([timezone.now()], exceptions.InvalidDates),
+        ]:
             with self.subTest(dates=dates):
                 self.data["dates"] = dates
-                with self.assertRaises(ValueError):
+                with self.assertRaises(error):
                     create_rental_request(**self.data)
                 self.assertFalse(RentalRequest.objects.exists())
 
@@ -102,7 +115,7 @@ class RentalRequestServiceTests(TestCase):
             with self.subTest(model=type(place).__name__):
                 place.is_active = False
                 place.save(update_fields=["is_active"])
-                with self.assertRaises(ValueError):
+                with self.assertRaises(exceptions.MicrodistrictUnavailable):
                     create_rental_request(**self.data)
                 place.is_active = True
                 place.save(update_fields=["is_active"])
@@ -168,8 +181,8 @@ class RentalRequestServiceTests(TestCase):
         pause_rental_request(user=self.user)
         later = self.tomorrow + timedelta(days=1)
         with patch(
-            "rentals.services.rental_request.timezone.localdate", return_value=later
-        ), self.assertRaises(ValueError):
+            "rentals.services.validation.timezone.localdate", return_value=later
+        ), self.assertRaises(exceptions.PastDates):
             activate_rental_request(user=self.user)
         request.refresh_from_db()
         self.assertEqual(request.status, RentalRequestStatus.PAUSED)
