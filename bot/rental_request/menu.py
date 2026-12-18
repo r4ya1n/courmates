@@ -28,7 +28,7 @@ async def show_menu(callback: CallbackQuery, message: Message, user: User):
 
 
 @router.callback_query(F.data.in_(ACTIONS))
-async def change_status(callback: CallbackQuery, message: Message, user: User):
+async def change_status(callback: CallbackQuery, message: Message, user: User, state: FSMContext):
     assert callback.data is not None
     action = ACTIONS[callback.data]
 
@@ -39,6 +39,9 @@ async def change_status(callback: CallbackQuery, message: Message, user: User):
         await callback.answer(text, show_alert=True)
     else:
         await callback.answer()
+        from bot.handlers.search import return_to_bike
+        if action == activate_rental_request and await return_to_bike(message, state, user):
+            return
 
     await screens.menu(message, user)
 

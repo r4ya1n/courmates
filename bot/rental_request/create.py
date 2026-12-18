@@ -50,6 +50,7 @@ async def start_creation(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
 ):
     assert callback.data is not None
+    return_bike = await state.get_value("return_bike")
     mode = START_MODES[callback.data]
     request = await sync_to_async(get_rental_request)(user=user)
     if mode == "create" and request is not None:
@@ -72,7 +73,7 @@ async def start_creation(
             return
         await callback.answer()
         await reset_flow(state, message.message_id)
-        await state.update_data(mode=mode)
+        await state.update_data(mode=mode, return_bike=return_bike)
         await screens.districts(message, state, districts)
         return
 
@@ -86,7 +87,7 @@ async def start_creation(
         await callback.answer()
     await reset_flow(state, message.message_id)
     await state.update_data(
-        mode="edit",
+        mode="edit", return_bike=return_bike,
         district_id=request.microdistrict.district_id,
         microdistrict_id=request.microdistrict.pk,
         microdistrict_name=request.microdistrict.name,
@@ -324,6 +325,10 @@ async def finish(message: Message, user: User, state: FSMContext, answer):
         await answer(
             "✅ Изменения сохранены!" if updating else "✅ Заявка опубликована!"
         )
+
+        from bot.handlers.search import return_to_bike
+        if await return_to_bike(message, state, user):
+            return
 
     await reset_flow(state, message.message_id)
     await screens.menu(message, user)

@@ -13,6 +13,7 @@ from bot.django_setup import setup_django
 setup_django()
 
 from bot.phone import router as phone_router
+from bot.handlers.responses import router as responses_router
 from bot.handlers.search import router as search_router
 from bot.handlers.lend import router as lend_router
 from bot.handlers.rent import router as rent_router
@@ -45,6 +46,7 @@ async def main():
     dp.include_router(phone_router)
     dp.include_router(rent_router)
     dp.include_router(search_router)
+    dp.include_router(responses_router)
     dp.include_router(lend_router)
     dp.include_router(rental_request_router)
     dp.include_router(listing_router)

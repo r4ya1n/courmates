@@ -22,7 +22,7 @@ async def lend_handler(callback: CallbackQuery, state: FSMContext):
         await message.edit_text(LEND_TEXT, reply_markup=lend_keyboard)
 
 
-@router.callback_query(F.data.in_({"lend:search", "lend:responses", "lend:profile"}))
+@router.callback_query(F.data.in_({"lend:search", "lend:profile"}))
 async def section_in_development(callback: CallbackQuery):
     await callback.answer()
     if isinstance(callback.message, Message):

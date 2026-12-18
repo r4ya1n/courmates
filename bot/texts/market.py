@@ -35,3 +35,25 @@ def bike(card):
     if item.description:
         lines.append("\n💬 " + escape(item.description[:1400]))
     return "\n".join(lines)
+
+
+def request_card(request):
+    dates = format_dates([row.date for row in request.required_dates.all()])
+    return (
+        f"📝 Заявка арендатора\n📍 {escape(request.microdistrict.name)}\n"
+        f"💰 Желаемая цена — {request.preferred_price} ₽/день\n"
+        f"Максимальная — {request.max_price} ₽/день\n📅 {dates}\n"
+        f"{escape(request.description[:1500])}"
+    )
+
+
+def contacts(item, role):
+    if item.status != "accepted":
+        return "", []
+    other = item.listing.owner if role == "rent" else item.rental_request.author
+    text = f"\n\n👤 {escape(other.first_name)}\n📱 {escape(other.phone or 'Номер не указан')}"
+    rows = []
+    if other.telegram_username:
+        text += f"\n💬 @{escape(other.telegram_username)}"
+        rows.append(("💬 Написать в Telegram", "https://t.me/" + other.telegram_username))
+    return text, rows

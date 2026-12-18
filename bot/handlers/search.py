@@ -134,3 +134,58 @@ async def open_card(callback, message, state, user):
             await message.answer("Фотографии недоступны.")
     else:
         await send_card(message, state, user, card)
+
+
+async def return_to_bike(message, state, user):
+    key = await state.get_value("return_bike")
+    if not key:
+        return False
+    card, error = await resolve(user, key)
+    if card:
+        await send_card(message, state, user, card)
+    else:
+        await screen(message, state, error, [("🔍 Поиск", "rent:search")])
+    return True
+
+
+@router.callback_query(F.data.regexp("^apply:" + KEY + "$"))
+async def respond(callback, message, user, state):
+    from rentals.services.responses import apply, ResponseError
+
+    key = callback.data.split(":", 1)[1]
+    card, error = await resolve(user, key)
+    if not card:
+        await callback.answer(error, show_alert=True)
+        return
+    if card.pending:
+        await callback.answer("✅ Отклик уже отправлен")
+        return
+    if key != card.key:
+        await callback.answer("Условия изменились. Проверьте обновлённое объявление.")
+        await send_card(message, state, user, card)
+        return
+    if not card.required or not user.phone:
+        await callback.answer()
+        request, _ = await sync_to_async(search)(user)
+        row = REQUEST if request else ("📝 Создать заявку", "rent:rental_request:create")
+        await screen(message, state, "Чтобы откликнуться, создайте или обновите активную заявку "
+                     "и подтвердите телефон. После этого вы вернётесь к велосипеду.",
+                     [row, ("← Назад", "rent:search")])
+        await state.update_data(return_bike=key)
+        return
+    try:
+        item = await sync_to_async(apply)(user, key)
+    except ResponseError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    await callback.answer("✅ Отклик отправлен")
+    card.pending = True
+    active = message.message_id == await state.get_value("active_message_id")
+    if active:
+        await state.update_data(old_buttons=card_buttons(card, active=False))
+    try:
+        await message.edit_reply_markup(reply_markup=card_buttons(
+            card, next_page=active and bool(await state.get_value("queue")), active=active
+        ))
+    except TelegramBadRequest:
+        pass
