@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.db import transaction
+from django.utils import timezone
 from locations.models import Microdistrict
 from users.models import User
 
@@ -184,6 +185,7 @@ def activate_rental_request(
             flat=True,
         )
     )
+    dates = [day for day in dates if day >= timezone.localdate()] or dates
 
     _validate_rental_request(
         microdistrict=rental_request.microdistrict,
