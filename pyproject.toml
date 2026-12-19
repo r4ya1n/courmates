@@ -23,5 +23,18 @@ dev = [
     "django-stubs>=6.1.3",
 ]
 
+[tool.ruff]
+extend-exclude = ["**/migrations"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "ANN001", "ANN002", "ANN003", "ANN2"]
+
 [tool.ruff.lint.per-file-ignores]
-"**/migrations/*.py" = ["RUF012"]
+# Модели импортируются после инициализации Django.
+"bot/main.py" = ["E402"]
+"bot/test_phone.py" = ["E402", "ANN"]
+"**/test_*.py" = ["ANN"]
+"**/tests.py" = ["ANN", "F401"]
+
+[tool.ruff.format]
+exclude = ["**/tests.py", "**/test_*.py"]

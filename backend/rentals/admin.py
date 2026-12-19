@@ -28,7 +28,8 @@ class ListingDateInline(admin.TabularInline):
 class RentalRequestDateInline(admin.TabularInline):
     model = RentalRequestDate
     extra = 1
-    
+
+
 @admin.register(Listing)
 class ListingAdmin(admin.ModelAdmin):
     filter_horizontal = ("equipment",)
@@ -73,8 +74,8 @@ class ListingAdmin(admin.ModelAdmin):
     )
 
     inlines = (ListingDateInline,)
-    
-    
+
+
 @admin.register(RentalRequest)
 class RentalRequestAdmin(admin.ModelAdmin):
     list_display = (
@@ -110,7 +111,8 @@ class RentalRequestAdmin(admin.ModelAdmin):
     )
 
     inlines = (RentalRequestDateInline,)
-    
+
+
 @admin.register(Response)
 class ResponseAdmin(admin.ModelAdmin):
     list_display = (
@@ -143,5 +145,6 @@ class ResponseAdmin(admin.ModelAdmin):
         "listing__owner",
         "rental_request__author",
     )
+
 
 admin.site.register([ListingEvent, SearchVisit])

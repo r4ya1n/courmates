@@ -30,7 +30,6 @@ if not settings.DEBUG:
     raise RuntimeError("Загрузка тестовых данных доступна только при DEBUG=True")
 
 
-
 users_data = [
     ("Александр", "Иванов"),
     ("Михаил", "Петров"),
@@ -45,7 +44,6 @@ users_data = [
     ("Кирилл", "Новиков"),
     ("Роман", "Фёдоров"),
 ]
-
 
 
 equipment_data = {
@@ -259,7 +257,6 @@ requests = []
 
 
 with transaction.atomic():
-
     for index, (first_name, last_name) in enumerate(users_data, start=1):
         user, _ = User.objects.get_or_create(
             username=f"seed_user_{index}",
@@ -290,7 +287,6 @@ with transaction.atomic():
         )
         equipment[sort_order] = item
 
-
     for row in listings_data:
         defaults = row.copy()
         owner = users[defaults.pop("owner")]
@@ -314,7 +310,6 @@ with transaction.atomic():
             ]
         )
         listings.append(listing)
-
 
     for (
         author,
@@ -354,7 +349,6 @@ with transaction.atomic():
         )
 
         requests.append(rental_request)
-
 
     for listing, request, initiator, status, message in responses_data:
         Response.objects.exclude(status=ResponseStatus.ARCHIVED).update_or_create(
