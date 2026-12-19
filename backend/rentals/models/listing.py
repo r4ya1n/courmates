@@ -118,7 +118,7 @@ class Listing(models.Model):
             ),
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.bike_model} — {self.price_per_day} ₽/день"
 
 
@@ -147,5 +147,5 @@ class ListingDate(models.Model):
             ),
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.date.strftime("%d.%m.%Y")

@@ -16,5 +16,5 @@ class User(AbstractUser):
     phone = models.CharField("Телефон", max_length=32, blank=True)
     notify_matches = models.BooleanField("Новые велосипеды", default=True)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.username

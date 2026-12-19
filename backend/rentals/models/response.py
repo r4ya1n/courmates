@@ -4,6 +4,9 @@ from django.db import models
 
 from rentals.choices import ResponseInitiator, ResponseStatus
 
+if TYPE_CHECKING:
+    from users.models import User
+
 from .listing import Listing
 from .rental_request import RentalRequest
 
@@ -62,20 +65,26 @@ class Response(models.Model):
         constraints = (
             models.UniqueConstraint(
                 fields=["listing", "rental_request", "publication"],
-                condition=models.Q(status__in=["pending", "accepted", "rejected"]),
+                condition=models.Q(
+                    status__in=[
+                        ResponseStatus.PENDING,
+                        ResponseStatus.ACCEPTED,
+                        ResponseStatus.REJECTED,
+                    ]
+                ),
                 name="unique_blocking_response_per_publication",
             ),
         )
 
     @property
-    def sender(self):
+    def sender(self) -> User:
         if self.initiator == ResponseInitiator.OWNER:
             return self.listing.owner
 
         return self.rental_request.author
 
     @property
-    def recipient(self):
+    def recipient(self) -> User:
         if self.initiator == ResponseInitiator.OWNER:
             return self.rental_request.author
 
@@ -86,5 +95,5 @@ class Response(models.Model):
 
         def get_status_display(self) -> str: ...
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"Отклик #{self.pk} — {self.get_status_display()}"

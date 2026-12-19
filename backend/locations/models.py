@@ -11,8 +11,9 @@ class City(models.Model):
         verbose_name_plural = "Города"
         ordering = ("name",)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
+
 
 class District(models.Model):
     city = models.ForeignKey(
@@ -34,9 +35,10 @@ class District(models.Model):
             ),
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.city} — {self.name}"
-    
+
+
 class Microdistrict(models.Model):
     district = models.ForeignKey(
         District,
@@ -75,5 +77,5 @@ class Microdistrict(models.Model):
             ),
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.district} — {self.name}"
