@@ -108,7 +108,9 @@ def photos(count: int) -> InlineKeyboardMarkup:
             callback_data=RemovePhotoCallback(index=index, count=count),
         )
     if count:
-        builder.button(text="📸 Посмотреть", callback_data="lend:listing:preview_photos")
+        builder.button(
+            text="📸 Посмотреть", callback_data="lend:listing:preview_photos"
+        )
         builder.button(text="🗑 Удалить все", callback_data="lend:listing:clear")
         builder.button(text="Продолжить →", callback_data="lend:listing:photos_done")
     return add_navigation(builder)
@@ -168,7 +170,7 @@ def confirmation(mode: str, token: str) -> InlineKeyboardMarkup:
     return add_navigation(builder)
 
 
-def battery_count():
+def battery_count() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for label in ("1", "2", "3", "Другое"):
         builder.button(text=label, callback_data="lend:listing:count:" + label)

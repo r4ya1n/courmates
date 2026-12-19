@@ -205,7 +205,8 @@ async def confirmation(message: Message, state: FSMContext) -> None:
     await show(
         message,
         state,
-        texts.confirmation(data) + "\n\n🔒 Не указывайте контакты в анкете. Обмен ими доступен после принятия отклика.",
+        texts.confirmation(data)
+        + "\n\n🔒 Не указывайте контакты в анкете. Обмен ими доступен после принятия отклика.",
         step=CreateListing.confirmation,
         keyboard=keyboards.confirmation(data["mode"], token),
     )

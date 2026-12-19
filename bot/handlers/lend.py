@@ -10,7 +10,7 @@ router = Router()
 
 
 @router.callback_query(F.data == "lend")
-async def lend_handler(callback: CallbackQuery, state: FSMContext):
+async def lend_handler(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
 
     message = callback.message
@@ -23,7 +23,7 @@ async def lend_handler(callback: CallbackQuery, state: FSMContext):
 
 
 @router.callback_query(F.data.in_({"lend:search", "lend:profile"}))
-async def section_in_development(callback: CallbackQuery):
+async def section_in_development(callback: CallbackQuery) -> None:
     await callback.answer()
     if isinstance(callback.message, Message):
         await callback.message.edit_text(IN_DEVELOPMENT, reply_markup=back_keyboard)

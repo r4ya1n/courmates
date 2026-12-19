@@ -2,10 +2,14 @@ from html import escape, unescape
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 from django.utils import timezone
+from rentals.choices import ResponseStatus
 from rentals.services.responses import ResponseError, change, inbox
 from rentals.services.search import match
+from users.models import User
 
 from bot.active_message import callback_message, reset_flow
 from bot.handlers.search import screen
@@ -17,7 +21,7 @@ router = Router()
 router.callback_query.filter(callback_message)
 
 
-async def overview(message, state, user, role):
+async def overview(message: Message, state: FSMContext, user: User, role: str) -> None:
     groups = await sync_to_async(inbox)(user, role)
     label = "📥 Входящие" if role == "lend" else "📤 Исходящие"
     await screen(
@@ -25,8 +29,14 @@ async def overview(message, state, user, role):
         state,
         "💬 Отклики",
         [
-            (f"🤝 Принятые ({len(groups['accepted'])})", f"box:{role}:accepted:0"),
-            (f"{label} ({len(groups['pending'])})", f"box:{role}:pending:0"),
+            (
+                f"🤝 Принятые ({len(groups[ResponseStatus.ACCEPTED])})",
+                f"box:{role}:accepted:0",
+            ),
+            (
+                f"{label} ({len(groups[ResponseStatus.PENDING])})",
+                f"box:{role}:pending:0",
+            ),
             ("🗂 Архив", f"box:{role}:archive:0"),
             ("← Назад", role),
         ],
@@ -34,7 +44,9 @@ async def overview(message, state, user, role):
 
 
 @router.callback_query(F.data.in_({"rent:responses", "lend:responses"}))
-async def menu(callback, message, state, user):
+async def menu(
+    callback: CallbackQuery, message: Message, state: FSMContext, user: User
+) -> None:
     await callback.answer()
     await overview(message, state, user, callback.data.split(":")[0])
 
@@ -42,7 +54,9 @@ async def menu(callback, message, state, user):
 @router.callback_query(
     F.data.regexp(r"^box:(rent|lend):(accepted|pending|archive):[0-9]{1,9}$")
 )
-async def show(callback, message, state, user):
+async def show(
+    callback: CallbackQuery, message: Message, state: FSMContext, user: User
+) -> None:
     await callback.answer()
     _, role, folder, index = callback.data.split(":")
     items = (await sync_to_async(inbox)(user, role))[folder]
@@ -75,13 +89,13 @@ async def show(callback, message, state, user):
     action = f"act:{role}:{item.pk}:"
     if role == "rent" and same:
         rows.append(("🚲 Посмотреть объявление", action + "details"))
-    if item.status == "accepted":
+    if item.status == ResponseStatus.ACCEPTED:
         rows.append(
             ("↩️ Восстановить", action + "restore")
             if folder == "archive"
             else ("🗂 Переместить в архив", action + "archive")
         )
-    elif item.status == "pending":
+    elif item.status == ResponseStatus.PENDING:
         if role == "lend":
             rows += [
                 ("✅ Принять", action + "accept"),
@@ -107,7 +121,9 @@ async def show(callback, message, state, user):
         r"^act:(rent|lend):[0-9]{1,18}:(details|accept|reject|cancel|archive|restore)$"
     )
 )
-async def act(callback, message, state, user):
+async def act(
+    callback: CallbackQuery, message: Message, state: FSMContext, user: User
+) -> None:
     _, role, pk, action = callback.data.split(":")
     if action == "details":
         groups = await sync_to_async(inbox)(user, role)

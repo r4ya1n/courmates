@@ -15,14 +15,14 @@ router = Router()
 async def start_handler(
     message: Message,
     state: FSMContext,
-):
+) -> None:
     if await state.get_state() == Phone.waiting.state:
         await message.answer("Заполнение отменено.", reply_markup=ReplyKeyboardRemove())
     await send_screen(message, state, START_TEXT, start_keyboard, step=None)
 
 
 @router.callback_query(F.data == "back_to_start")
-async def back_to_start_handler(callback: CallbackQuery):
+async def back_to_start_handler(callback: CallbackQuery) -> None:
     await callback.answer()
 
     if not isinstance(callback.message, Message):

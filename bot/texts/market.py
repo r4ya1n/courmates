@@ -1,9 +1,13 @@
 from html import escape
 
+from rentals.choices import ResponseStatus
+from rentals.models import RentalRequest, Response
+from rentals.services.search import Card
+
 from bot.rental_request.texts import format_dates
 
 
-def bike(card):
+def bike(card: Card) -> str:
     item = card.listing
     area = item.microdistrict
     lines = ["🆕 Новое объявление"] if card.new else []
@@ -45,7 +49,7 @@ def bike(card):
     return "\n".join(lines)
 
 
-def request_card(request):
+def request_card(request: RentalRequest) -> str:
     dates = format_dates([row.date for row in request.required_dates.all()])
     return (
         f"📝 Заявка арендатора\n📍 {escape(request.microdistrict.name)}\n"
@@ -55,8 +59,8 @@ def request_card(request):
     )
 
 
-def contacts(item, role):
-    if item.status != "accepted":
+def contacts(item: Response, role: str) -> tuple[str, list[tuple[str, str]]]:
+    if item.status != ResponseStatus.ACCEPTED:
         return "", []
     other = item.listing.owner if role == "rent" else item.rental_request.author
     text = f"\n\n👤 {escape(other.first_name)}\n📱 {escape(other.phone or 'Номер не указан')}"

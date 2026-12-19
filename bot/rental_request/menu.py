@@ -22,13 +22,15 @@ ACTIONS = {
 
 
 @router.callback_query(F.data == "rent:rental_request")
-async def show_menu(callback: CallbackQuery, message: Message, user: User):
+async def show_menu(callback: CallbackQuery, message: Message, user: User) -> None:
     await callback.answer()
     await screens.menu(message, user)
 
 
 @router.callback_query(F.data.in_(ACTIONS))
-async def change_status(callback: CallbackQuery, message: Message, user: User, state: FSMContext):
+async def change_status(
+    callback: CallbackQuery, message: Message, user: User, state: FSMContext
+) -> None:
     assert callback.data is not None
     action = ACTIONS[callback.data]
 
@@ -40,7 +42,10 @@ async def change_status(callback: CallbackQuery, message: Message, user: User, s
     else:
         await callback.answer()
         from bot.handlers.search import return_to_bike
-        if action == activate_rental_request and await return_to_bike(message, state, user):
+
+        if action == activate_rental_request and await return_to_bike(
+            message, state, user
+        ):
             return
 
     await screens.menu(message, user)
@@ -49,14 +54,16 @@ async def change_status(callback: CallbackQuery, message: Message, user: User, s
 @router.callback_query(F.data == "rent:rental_request:cancel")
 async def cancel(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
-):
+) -> None:
     await reset_flow(state, message.message_id)
     await callback.answer()
     await screens.menu(message, user)
 
 
 @router.callback_query(F.data == "rent:rental_request:notify")
-async def toggle_notifications(callback: CallbackQuery, message: Message, user: User):
+async def toggle_notifications(
+    callback: CallbackQuery, message: Message, user: User
+) -> None:
     user.notify_matches = not user.notify_matches
     await user.asave(update_fields=["notify_matches"])
     await callback.answer()

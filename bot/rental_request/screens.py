@@ -18,12 +18,13 @@ from .calendar_view import CalendarCallback
 from .states import CreateRequest
 
 
-async def menu(message: Message, user: User):
+async def menu(message: Message, user: User) -> None:
     request = await sync_to_async(get_rental_request)(user=user)
     status = RentalRequestStatus(request.status) if request else None
     try:
         await message.edit_text(
-            texts.menu(request), reply_markup=keyboards.menu(status, user.notify_matches)
+            texts.menu(request),
+            reply_markup=keyboards.menu(status, user.notify_matches),
         )
     except TelegramBadRequest as error:
         if "message is not modified" not in error.message:
@@ -32,7 +33,7 @@ async def menu(message: Message, user: User):
 
 async def districts(
     message: Message, state: FSMContext, items: list[District] | None = None
-):
+) -> None:
     if items is None:
         items = await sync_to_async(get_active_districts)()
     mode = await state.get_value("mode", "create")
@@ -43,7 +44,7 @@ async def districts(
     await state.set_state(CreateRequest.district)
 
 
-async def unavailable_district(message: Message, state: FSMContext):
+async def unavailable_district(message: Message, state: FSMContext) -> None:
     await districts(message, state)
     await state.update_data(
         district_id=None, microdistrict_id=None, microdistrict_name=None
@@ -72,7 +73,7 @@ async def microdistricts(
     await state.set_state(CreateRequest.microdistrict)
 
 
-async def preferred_price(message: Message, state: FSMContext):
+async def preferred_price(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     await message.edit_text(
         texts.preferred_price(data.get("mode", "create"), data["microdistrict_name"]),
@@ -81,7 +82,7 @@ async def preferred_price(message: Message, state: FSMContext):
     await state.set_state(CreateRequest.preferred_price)
 
 
-async def max_price(message: Message, state: FSMContext):
+async def max_price(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     text = texts.max_price(data.get("mode", "create"), data["preferred_price"])
     await show_prompt(
@@ -97,7 +98,7 @@ async def dates(message: Message, state: FSMContext) -> None:
     await show_calendar(message, state, text, CreateRequest.dates, CalendarCallback)
 
 
-async def description(message: Message, state: FSMContext):
+async def description(message: Message, state: FSMContext) -> None:
     saved = await state.get_value("description") or ""
     text = texts.description(await state.get_value("mode", "create"))
     if saved:
@@ -112,14 +113,15 @@ async def description(message: Message, state: FSMContext):
     await state.set_state(CreateRequest.description)
 
 
-async def confirmation(message: Message, state: FSMContext):
+async def confirmation(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     if data.pop("before_edit", None):
         await state.set_data(data)
     await show_prompt(
         message,
         state,
-        texts.confirmation(data) + "\n\n🔒 Не указывайте контакты в анкете. Обмен ими доступен после принятия отклика.",
+        texts.confirmation(data)
+        + "\n\n🔒 Не указывайте контакты в анкете. Обмен ими доступен после принятия отклика.",
         CreateRequest.confirmation,
         keyboards.confirmation(data.get("mode", "create")),
     )

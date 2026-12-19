@@ -18,6 +18,7 @@ from users.models import User
 
 from bot.active_message import reset_flow
 from bot.calendar_view import handle_calendar
+from bot.forms import Answer, restore_draft, save_description
 from bot.phone import request_phone
 from bot.validators import parse_price
 
@@ -25,7 +26,6 @@ from . import screens, texts
 from .calendar_view import CalendarCallback
 from .callbacks import LocationCallback
 from .states import CreateRequest
-from .validators import MAX_DESCRIPTION_LENGTH
 
 router = Router()
 
@@ -49,7 +49,7 @@ START_MODES = {
 @router.callback_query(StateFilter(None), F.data.in_(START_MODES))
 async def start_creation(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
-):
+) -> None:
     assert callback.data is not None
     return_bike = await state.get_value("return_bike")
     mode = START_MODES[callback.data]
@@ -88,7 +88,8 @@ async def start_creation(
         await callback.answer()
     await reset_flow(state, message.message_id)
     await state.update_data(
-        mode="edit", return_bike=return_bike,
+        mode="edit",
+        return_bike=return_bike,
         district_id=request.microdistrict.district_id,
         microdistrict_id=request.microdistrict.pk,
         microdistrict_name=request.microdistrict.name,
@@ -114,7 +115,9 @@ EDIT_SCREENS = {
 
 
 @router.callback_query(CreateRequest.confirmation, F.data.in_(EDIT_SCREENS))
-async def edit_field(callback: CallbackQuery, message: Message, state: FSMContext):
+async def edit_field(
+    callback: CallbackQuery, message: Message, state: FSMContext
+) -> None:
     data = await state.get_data()
     await callback.answer()
     if data.get("mode") != "edit":
@@ -128,7 +131,7 @@ async def edit_field(callback: CallbackQuery, message: Message, state: FSMContex
 @router.callback_query(CreateRequest.district, F.data == "rent:rental_request:refresh")
 async def refresh_districts(
     callback: CallbackQuery, message: Message, state: FSMContext
-):
+) -> None:
     districts = await sync_to_async(get_active_districts)()
     if not districts:
         await callback.answer(texts.NO_DISTRICTS, show_alert=True)
@@ -146,7 +149,7 @@ async def select_district(
     message: Message,
     state: FSMContext,
     callback_data: LocationCallback,
-):
+) -> None:
     district_id = callback_data.id
     items = await sync_to_async(get_active_microdistricts)(district_id)
     if not items:
@@ -171,7 +174,7 @@ async def select_microdistrict(
     message: Message,
     state: FSMContext,
     callback_data: LocationCallback,
-):
+) -> None:
     data = await state.get_data()
     items = await sync_to_async(get_active_microdistricts)(data["district_id"])
     if not items:
@@ -194,7 +197,7 @@ async def select_microdistrict(
 
 @router.message(CreateRequest.preferred_price)
 @router.message(CreateRequest.max_price)
-async def set_price(message: Message, state: FSMContext):
+async def set_price(message: Message, state: FSMContext) -> None:
     price = parse_price(message.text)
     if price is None:
         await message.answer(texts.INVALID_PRICE)
@@ -231,7 +234,7 @@ async def select_dates(
     message: Message,
     state: FSMContext,
     callback_data: CalendarCallback,
-):
+) -> None:
     if not await handle_calendar(callback, message, state, callback_data):
         return
     if await state.get_value("mode") == "edit":
@@ -241,18 +244,11 @@ async def select_dates(
 
 
 @router.message(CreateRequest.description)
-async def set_description(message: Message, state: FSMContext):
-    text = (message.text or "").strip()
-    if not text:
-        await message.answer(texts.INVALID_DESCRIPTION)
-        return
-
-    if len(text) > MAX_DESCRIPTION_LENGTH:
-        await message.answer(texts.description_too_long(len(text)))
-        return
-
-    await state.update_data(description=text)
-    await screens.confirmation(message, state)
+async def set_description(message: Message, state: FSMContext) -> None:
+    if await save_description(
+        message, state, texts.INVALID_DESCRIPTION, texts.description_too_long
+    ):
+        await screens.confirmation(message, state)
 
 
 @router.callback_query(
@@ -261,7 +257,7 @@ async def set_description(message: Message, state: FSMContext):
 )
 async def description_choice(
     callback: CallbackQuery, message: Message, state: FSMContext
-):
+) -> None:
     await callback.answer()
     if callback.data == "rent:rental_request:skip":
         await state.update_data(description="")
@@ -284,7 +280,7 @@ SAVE_ACTIONS = {"rent:rental_request:publish", "rent:rental_request:save"}
 @router.callback_query(CreateRequest.confirmation, F.data.in_(SAVE_ACTIONS))
 async def publish(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
-):
+) -> None:
     data = await state.get_data()
     updating = data.get("mode") == "edit"
     if updating != (callback.data == "rent:rental_request:save"):
@@ -296,7 +292,9 @@ async def publish(
     await finish(message, user, state, callback.answer)
 
 
-async def finish(message: Message, user: User, state: FSMContext, answer):
+async def finish(
+    message: Message, user: User, state: FSMContext, answer: Answer
+) -> None:
     data = await state.get_data()
     updating = data.get("mode") == "edit"
     save = update_rental_request if updating else create_rental_request
@@ -332,6 +330,7 @@ async def finish(message: Message, user: User, state: FSMContext, answer):
         )
 
         from bot.handlers.search import return_to_bike
+
         if await return_to_bike(message, state, user):
             return
 
@@ -340,17 +339,16 @@ async def finish(message: Message, user: User, state: FSMContext, answer):
 
 
 @router.callback_query(F.data.in_(SAVE_ACTIONS))
-async def stale_publish(callback: CallbackQuery):
+async def stale_publish(callback: CallbackQuery) -> None:
     await callback.answer("Эта кнопка устарела.")
 
 
 @router.callback_query(F.data == "rent:rental_request:back")
-async def go_back(callback: CallbackQuery, message: Message, state: FSMContext):
+async def go_back(callback: CallbackQuery, message: Message, state: FSMContext) -> None:
     current_state = await state.get_state()
-    before_edit = await state.get_value("before_edit")
-    if before_edit and current_state != CreateRequest.microdistrict.state:
-        before_edit["active_message_id"] = message.message_id
-        await state.set_data(before_edit)
+    if current_state != CreateRequest.microdistrict.state and await restore_draft(
+        message, state
+    ):
         await screens.confirmation(message, state)
         await callback.answer()
         return
@@ -370,12 +368,12 @@ async def go_back(callback: CallbackQuery, message: Message, state: FSMContext):
 @router.callback_query(
     CreateRequest.district, F.data.startswith("rent:rental_request:district:")
 )
-async def invalid_district(callback: CallbackQuery):
+async def invalid_district(callback: CallbackQuery) -> None:
     await callback.answer("Некорректный район.", show_alert=True)
 
 
 @router.callback_query(
     CreateRequest.microdistrict, F.data.startswith("rent:rental_request:microdistrict:")
 )
-async def invalid_microdistrict(callback: CallbackQuery):
+async def invalid_microdistrict(callback: CallbackQuery) -> None:
     await callback.answer("Микрорайон недоступен. Выбери другой.", show_alert=True)

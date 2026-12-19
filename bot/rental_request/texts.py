@@ -5,7 +5,7 @@ from rentals import exceptions
 from rentals.choices import RentalRequestStatus
 from rentals.models import RentalRequest
 
-from .validators import MAX_DESCRIPTION_LENGTH
+from bot.forms import MAX_DESCRIPTION_LENGTH
 
 EMPTY = """
 📝 <b>Моя заявка</b>

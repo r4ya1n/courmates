@@ -1,12 +1,18 @@
+from datetime import datetime
 from html import unescape
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import Message
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 from django.utils import timezone
+from rentals.choices import ListingStatus, RentalRequestStatus
 from rentals.models import Listing
-from rentals.services.search import current_days, record_view, search
+from rentals.services.rental_request import get_rental_request
+from rentals.services.responses import ResponseError, apply
+from rentals.services.search import Card, current_days, record_view, search
+from users.models import User
 
 from bot.active_message import callback_message, reset_flow
 from bot.keyboards.market import buttons, card_buttons
@@ -20,13 +26,17 @@ REQUEST = ("📝 Моя заявка", "rent:rental_request")
 BACK = ("← Назад", "rent")
 
 
-async def screen(message, state, text, rows):
+async def screen(
+    message: Message, state: FSMContext, text: str, rows: list[tuple[str, str]]
+) -> None:
     sent = await message.answer(text, reply_markup=buttons(*rows))
     await reset_flow(state, sent.message_id)
 
 
 @router.callback_query(F.data == "rent:search")
-async def menu(callback, message, user, state):
+async def menu(
+    callback: CallbackQuery, message: Message, user: User, state: FSMContext
+) -> None:
     await callback.answer()
     request, cards = await sync_to_async(search)(user)
     text = "🔍 <b>Поиск велосипеда</b>\n📍 Пермь"
@@ -35,7 +45,9 @@ async def menu(callback, message, user, state):
         text += f"\n🆕 Новых объявлений с прошлого посещения — {count}"
     rows = []
     active = (
-        request and request.status == "active" and current_days(request.required_dates)
+        request
+        and request.status == RentalRequestStatus.ACTIVE
+        and current_days(request.required_dates)
     )
     if active:
         rows.append(
@@ -44,7 +56,7 @@ async def menu(callback, message, user, state):
     elif request:
         text += (
             "\nВозобновите заявку."
-            if request.status == "paused"
+            if request.status == RentalRequestStatus.PAUSED
             else "\nОбновите даты заявки."
         )
     rows.append((f"🚲 Все велосипеды ({len(cards)})", "browse:all"))
@@ -55,7 +67,15 @@ async def menu(callback, message, user, state):
     await screen(message, state, text, [*rows, BACK])
 
 
-async def send_card(message: Message, state, user, card, *, queue=None, started=None):
+async def send_card(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    card: Card,
+    *,
+    queue: dict[str, object] | None = None,
+    started: datetime | None = None,
+) -> None:
     text = bike(card)
     markup = card_buttons(card, next_page=queue is not None)
     sent = None
@@ -79,7 +99,9 @@ async def send_card(message: Message, state, user, card, *, queue=None, started=
 
 
 @router.callback_query(F.data.in_({"browse:fit", "browse:all", "browse:next"}))
-async def browse(callback, message, user, state):
+async def browse(
+    callback: CallbackQuery, message: Message, user: User, state: FSMContext
+) -> None:
     await callback.answer()
     started = timezone.now()
     _, cards = await sync_to_async(search)(user)
@@ -137,14 +159,14 @@ async def browse(callback, message, user, state):
     await screen(message, state, text, [*rows, ("← Назад", "rent:search")])
 
 
-async def resolve(user, key):
+async def resolve_card(user: User, key: str) -> tuple[Card, None] | tuple[None, str]:
     pk, version, _ = map(int, key.split(":"))
     _, cards = await sync_to_async(search)(user)
     for card in cards:
         if card.listing.pk == pk and card.listing.publication == version:
             return card, None
     paused = await Listing.objects.filter(
-        pk=pk, publication=version, status="paused"
+        pk=pk, publication=version, status=ListingStatus.PAUSED
     ).aexists()
     return (
         None,
@@ -158,9 +180,11 @@ KEY = r"[1-9][0-9]{0,17}:[1-9][0-9]{0,9}:[0-9]{1,18}"
 
 
 @router.callback_query(F.data.regexp(r"^(photos|open):" + KEY + "$"))
-async def open_card(callback, message, state, user):
+async def open_card(
+    callback: CallbackQuery, message: Message, state: FSMContext, user: User
+) -> None:
     action, key = callback.data.split(":", 1)
-    card, error = await resolve(user, key)
+    card, error = await resolve_card(user, key)
     await callback.answer(error)
     if not card:
         return
@@ -177,11 +201,11 @@ async def open_card(callback, message, state, user):
         await send_card(message, state, user, card)
 
 
-async def return_to_bike(message, state, user):
+async def return_to_bike(message: Message, state: FSMContext, user: User) -> bool:
     key = await state.get_value("return_bike")
     if not key:
         return False
-    card, error = await resolve(user, key)
+    card, error = await resolve_card(user, key)
     if card:
         await send_card(message, state, user, card)
     else:
@@ -190,11 +214,11 @@ async def return_to_bike(message, state, user):
 
 
 @router.callback_query(F.data.regexp("^apply:" + KEY + "$"))
-async def respond(callback, message, user, state):
-    from rentals.services.responses import ResponseError, apply
-
+async def respond(
+    callback: CallbackQuery, message: Message, user: User, state: FSMContext
+) -> None:
     key = callback.data.split(":", 1)[1]
-    card, error = await resolve(user, key)
+    card, error = await resolve_card(user, key)
     if not card:
         await callback.answer(error, show_alert=True)
         return
@@ -215,7 +239,7 @@ async def respond(callback, message, user, state):
         return
     if not card.required or not user.phone:
         await callback.answer()
-        request, _ = await sync_to_async(search)(user)
+        request = await sync_to_async(get_rental_request)(user)
         row = (
             REQUEST if request else ("📝 Создать заявку", "rent:rental_request:create")
         )

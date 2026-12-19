@@ -1,3 +1,5 @@
+from typing import Literal
+
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State
@@ -6,11 +8,13 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 async def is_active_message(callback: CallbackQuery, state: FSMContext) -> bool:
     active_id = await state.get_value("active_message_id")
-    if isinstance(callback.message, Message) and callback.message.message_id == active_id:
-        return True
-
-    if isinstance(callback.message, Message) and (callback.data or "").startswith(("photos:", "apply:", "open:")):
-        return True
+    if isinstance(callback.message, Message):
+        if callback.message.message_id == active_id:
+            return True
+        # Старые карточки и уведомления работают после смены экрана.
+        # Версию публикации проверяет обработчик.
+        if (callback.data or "").startswith(("photos:", "apply:", "open:")):
+            return True
     if active_id is None:
         await callback.answer("Меню устарело. Отправь /start, чтобы открыть новое.")
     else:
@@ -18,7 +22,7 @@ async def is_active_message(callback: CallbackQuery, state: FSMContext) -> bool:
     return False
 
 
-async def reset_flow(state: FSMContext, message_id: int):
+async def reset_flow(state: FSMContext, message_id: int) -> None:
     await state.set_state(None)
     await state.set_data({"active_message_id": message_id})
 
@@ -29,7 +33,7 @@ async def send_screen(
     text: str,
     keyboard: InlineKeyboardMarkup,
     step: State | None,
-):
+) -> None:
     previous_id = await state.get_value("active_message_id")
     old_buttons = await state.get_value("old_buttons")
     prompt = await message.answer(text, reply_markup=keyboard)
@@ -57,7 +61,9 @@ async def send_screen(
             raise
 
 
-async def callback_message(callback: CallbackQuery):
+async def callback_message(
+    callback: CallbackQuery,
+) -> dict[str, Message] | Literal[False]:
     if isinstance(callback.message, Message):
         return {"message": callback.message}
     await callback.answer()
@@ -70,7 +76,7 @@ async def show_prompt(
     text: str,
     step: State,
     keyboard: InlineKeyboardMarkup,
-):
+) -> None:
     previous_id = await state.get_value("active_message_id")
 
     if message.message_id == previous_id and not message.photo:

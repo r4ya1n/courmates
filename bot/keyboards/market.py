@@ -1,7 +1,9 @@
+from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+from rentals.services.search import Card
 
 
-def buttons(*rows):
+def buttons(*rows: tuple[str, str]) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for label, action in rows:
         if action.startswith("https://"):
@@ -11,7 +13,9 @@ def buttons(*rows):
     return builder.adjust(1).as_markup()
 
 
-def card_buttons(card, *, next_page=False, active=True):
+def card_buttons(
+    card: Card, *, next_page: bool = False, active: bool = True
+) -> InlineKeyboardMarkup:
     rows = [
         (f"📸 Все фотографии ({len(card.listing.photo_ids)})", "photos:" + card.key),
         (

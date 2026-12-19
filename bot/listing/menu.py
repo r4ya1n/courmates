@@ -21,7 +21,7 @@ ACTIONS = {
 @router.callback_query(F.data == "lend:listing")
 async def show_menu(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
-):
+) -> None:
     await callback.answer()
     await screens.menu(message, user, state)
 
@@ -29,7 +29,7 @@ async def show_menu(
 @router.callback_query(F.data == "lend:listing:details")
 async def show_details(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
-):
+) -> None:
     await callback.answer()
     listing = await sync_to_async(get_listing)(user=user)
     await screens.render_menu(message, listing, state, show_photo=False)
@@ -38,7 +38,7 @@ async def show_details(
 @router.callback_query(F.data.in_(ACTIONS))
 async def change_status(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
-):
+) -> None:
     assert callback.data is not None
     action = ACTIONS[callback.data]
     try:
@@ -55,14 +55,14 @@ async def change_status(
 @router.callback_query(F.data == "lend:listing:cancel")
 async def cancel(
     callback: CallbackQuery, message: Message, user: User, state: FSMContext
-):
+) -> None:
     await reset_flow(state, message.message_id)
     await callback.answer()
     await screens.menu(message, user, state)
 
 
 @router.callback_query(F.data == "lend:listing:warn")
-async def warn(callback: CallbackQuery, message: Message, state: FSMContext):
+async def warn(callback: CallbackQuery, message: Message, state: FSMContext) -> None:
     from aiogram.utils.keyboard import InlineKeyboardBuilder
 
     from bot.active_message import send_screen
@@ -72,15 +72,17 @@ async def warn(callback: CallbackQuery, message: Message, state: FSMContext):
     buttons.button(text="Начать заново", callback_data="lend:listing:refill")
     buttons.button(text="← Назад", callback_data="lend:listing")
     await send_screen(
-        message, state,
+        message,
+        state,
         "После публикации новая анкета заменит прежнюю. Ожидающие отклики "
         "станут неактуальными. Принятые отклики и контакты сохранятся.",
-        buttons.adjust(1).as_markup(), None,
+        buttons.adjust(1).as_markup(),
+        None,
     )
 
 
 @router.callback_query(F.data == "lend:listing:album")
-async def album(callback: CallbackQuery, message: Message, user: User):
+async def album(callback: CallbackQuery, message: Message, user: User) -> None:
     from aiogram.exceptions import TelegramBadRequest
 
     await callback.answer()

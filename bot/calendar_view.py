@@ -91,7 +91,7 @@ async def show_calendar(
 async def handle_calendar(
     callback: CallbackQuery, message: Message, state: FSMContext, payload: Calendar
 ) -> bool:
-    """Return True only when the user confirms a non-empty, current selection."""
+    """Переход к следующему шагу разрешён только после подтверждения актуальных дат."""
     if payload.action == "ignore":
         await callback.answer()
         return False

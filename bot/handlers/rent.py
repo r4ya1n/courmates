@@ -10,7 +10,7 @@ router = Router()
 
 
 @router.callback_query(F.data == "rent")
-async def rent_handler(callback: CallbackQuery, state: FSMContext):
+async def rent_handler(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
 
     if not isinstance(callback.message, Message):
@@ -24,7 +24,7 @@ async def rent_handler(callback: CallbackQuery, state: FSMContext):
 
 
 @router.callback_query(F.data == "rent:profile")
-async def profile_handler(callback: CallbackQuery):
+async def profile_handler(callback: CallbackQuery) -> None:
     await callback.answer()
 
     if isinstance(callback.message, Message):

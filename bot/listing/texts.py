@@ -5,8 +5,9 @@ from django.utils import timezone
 from rentals import exceptions
 from rentals.choices import ListingStatus
 from rentals.models import Listing
+from rentals.services.validation import MAX_LISTING_PHOTOS
 
-from .validators import MAX_DESCRIPTION_LENGTH
+from bot.forms import MAX_DESCRIPTION_LENGTH
 
 EMPTY = """
 🚲 <b>Мой байк</b>
@@ -221,13 +222,13 @@ def photos(mode: str, count: int, skipped: int = 0) -> str:
 
 📷 <b>Фотографии велосипеда</b>
 
-Отправь от 1 до 5 фотографий по одной или альбомом. Первое фото станет обложкой.
+Отправь от 1 до {MAX_LISTING_PHOTOS} фотографий по одной или альбомом. Первое фото станет обложкой.
 
-Добавлено — {count} из 5
+Добавлено — {count} из {MAX_LISTING_PHOTOS}
 """.strip()
     if skipped:
-        text += f"\n\nПропущено — {skipped}. Принимаю только фотографии, максимум 5."
-    if count == 5:
+        text += f"\n\nПропущено — {skipped}. Принимаю только фотографии, максимум {MAX_LISTING_PHOTOS}."
+    if count == MAX_LISTING_PHOTOS:
         text += "\n\nЧтобы добавить другое фото, сначала удали одно из списка."
     return text
 

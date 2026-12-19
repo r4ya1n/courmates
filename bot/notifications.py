@@ -1,16 +1,21 @@
 import logging
 from html import escape
 
+from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from asgiref.sync import sync_to_async
-from rentals.models import ListingEvent
+from rentals.choices import ResponseStatus
+from rentals.models import Listing, ListingEvent, Response
 from rentals.services.notifications import recipients
+from users.models import User
 
 from bot.keyboards.market import buttons
 from bot.texts.market import contacts, request_card
 
 
-async def deliver(bot, recipient, text, rows):
+async def deliver(
+    bot: Bot, recipient: User, text: str, rows: list[tuple[str, str]]
+) -> bool:
     if not recipient.telegram_id:
         return False
     try:
@@ -25,7 +30,7 @@ async def deliver(bot, recipient, text, rows):
     return True
 
 
-async def notify_matches(bot, listing):
+async def notify_matches(bot: Bot, listing: Listing) -> None:
     for user, card in await sync_to_async(recipients)(listing):
         event, created = await ListingEvent.objects.aget_or_create(
             user=user, listing=listing, publication=listing.publication, kind="match"
@@ -49,15 +54,15 @@ async def notify_matches(bot, listing):
             await event.adelete()
 
 
-async def notify_response(bot, item):
-    if item.status == "pending":
+async def notify_response(bot: Bot, item: Response) -> None:
+    if item.status == ResponseStatus.PENDING:
         await deliver(
             bot,
             item.listing.owner,
             "📥 Новый отклик!\n" + request_card(item.rental_request),
             [],
         )
-    elif item.status == "accepted":
+    elif item.status == ResponseStatus.ACCEPTED:
         text, rows = contacts(item, "rent")
         await deliver(
             bot,

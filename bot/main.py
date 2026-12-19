@@ -10,6 +10,7 @@ from bot.active_message import is_active_message
 from bot.config import BOT_TOKEN
 from bot.django_setup import setup_django
 
+# Обработчики импортируют модели, поэтому сначала инициализируем Django.
 setup_django()
 
 from bot.handlers.lend import router as lend_router
@@ -24,10 +25,10 @@ from bot.phone import router as phone_router
 from bot.rental_request.router import router as rental_request_router
 
 
-def build_dispatcher():
+def build_dispatcher() -> Dispatcher:
     dp = Dispatcher(events_isolation=SimpleEventIsolation(), disable_fsm=True)
 
-    # Collect album updates before the per-user FSM lock serializes them.
+    # Части альбома должны попасть в буфер до блокировки FSM по пользователю.
     dp.update.outer_middleware(ListingAlbumMiddleware(dp.fsm))
     dp.update.outer_middleware(dp.fsm)
 
@@ -48,7 +49,7 @@ def build_dispatcher():
     return dp
 
 
-async def main():
+async def main() -> None:
     bot = Bot(
         token=BOT_TOKEN,
         default=DefaultBotProperties(

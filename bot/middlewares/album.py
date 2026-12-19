@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiogram import BaseMiddleware
+from aiogram.enums import ChatType
 from aiogram.fsm.middleware import FSMContextMiddleware
 from aiogram.types import Message, TelegramObject, Update
 
@@ -10,7 +11,7 @@ from bot.listing.states import CreateListing
 
 
 class ListingAlbumMiddleware(BaseMiddleware):
-    def __init__(self, fsm: FSMContextMiddleware):
+    def __init__(self, fsm: FSMContextMiddleware) -> None:
         self.fsm = fsm
         self.albums: dict[tuple[int, str], list[Message]] = {}
 
@@ -21,7 +22,11 @@ class ListingAlbumMiddleware(BaseMiddleware):
         data: dict[str, Any],
     ) -> Any:
         message = event.message if isinstance(event, Update) else None
-        if not message or not message.media_group_id or message.chat.type != "private":
+        if (
+            not message
+            or not message.media_group_id
+            or message.chat.type != ChatType.PRIVATE
+        ):
             return await handler(event, data)
 
         key = (message.chat.id, message.media_group_id)
@@ -33,9 +38,11 @@ class ListingAlbumMiddleware(BaseMiddleware):
             self.albums[key].append(message)
             return None
 
-        album = self.albums[key] = [message]
+        album = [message]
+        self.albums[key] = album
 
         async def collect_album() -> list[Message]:
+            # Telegram присылает части альбома отдельно, без признака последней.
             await asyncio.sleep(0.6)
             self.albums.pop(key)
             return sorted(album, key=lambda item: item.message_id)
@@ -44,5 +51,6 @@ class ListingAlbumMiddleware(BaseMiddleware):
         try:
             return await handler(event, data)
         finally:
+            # После pop под тем же ключом уже может собираться следующая группа.
             if self.albums.get(key) is album:
                 del self.albums[key]

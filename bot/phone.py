@@ -22,7 +22,7 @@ class Phone(StatesGroup):
 
 async def request_phone(
     callback: CallbackQuery, message: Message, state: FSMContext, role: str
-):
+) -> None:
     await callback.answer()
     await message.answer(
         "📱 Подтвердите номер телефона\n\n"
@@ -42,7 +42,7 @@ async def request_phone(
 
 
 @router.message(Phone.waiting)
-async def receive(message: Message, state: FSMContext, user: User):
+async def receive(message: Message, state: FSMContext, user: User) -> None:
     from bot.listing import create as owner
     from bot.rental_request import create as renter
 
