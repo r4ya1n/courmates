@@ -276,6 +276,11 @@ class ListingUpdateTests(ListingTestCase):
                 update_listing(**self.edit, **changes)
         self.assertEqual(Listing.objects.get().updated_at, self.listing.updated_at)
 
+    def test_invalid_price_is_reported_before_invalid_description(self):
+        with self.assertRaises(exceptions.NonPositivePrice):
+            update_listing(**self.edit, price_per_day=0, description=None)
+        self.assertEqual(Listing.objects.get().updated_at, self.listing.updated_at)
+
     def test_invalid_changes_leave_version_intact(self):
         for changes, error in [
             ({"dates": []}, exceptions.MissingDates),

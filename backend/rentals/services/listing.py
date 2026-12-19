@@ -34,6 +34,7 @@ REQUIRED_FIELDS = {
     "dates",
 }
 EDITABLE_FIELDS = REQUIRED_FIELDS | {"equipment_ids", "custom_equipment", "description"}
+LISTING_FIELDS = EDITABLE_FIELDS - {"equipment_ids", "dates"}
 
 
 class ListingForm(TypedDict):
@@ -86,7 +87,7 @@ def _create_listing_dates(*, listing: Listing, dates: list[date]) -> None:
     )
 
 
-def _apply_details(listing: Listing, changes: ListingForm | ListingChanges) -> None:
+def _apply_bike_fields(listing: Listing, changes: ListingForm | ListingChanges) -> None:
     if "bike_model" in changes:
         listing.bike_model = validate_bike_model(changes["bike_model"])
     if "battery_count" in changes:
@@ -97,6 +98,11 @@ def _apply_details(listing: Listing, changes: ListingForm | ListingChanges) -> N
         )
     if "photo_ids" in changes:
         listing.photo_ids = validate_photo_ids(changes["photo_ids"])
+
+
+def _apply_optional_text(
+    listing: Listing, changes: ListingForm | ListingChanges
+) -> None:
     if "custom_equipment" in changes:
         listing.custom_equipment = _clean_optional_text(changes["custom_equipment"])
     if "description" in changes:
@@ -118,7 +124,8 @@ def _publish_listing(listing: Listing, form: ListingForm) -> Listing:
     form.setdefault("description", "")
     listing.microdistrict = form["microdistrict"]
     listing.price_per_day = form["price_per_day"]
-    _apply_details(listing, form)
+    _apply_bike_fields(listing, form)
+    _apply_optional_text(listing, form)
     listing.status = ListingStatus.ACTIVE
 
     if listing.pk is None:
@@ -131,19 +138,7 @@ def _publish_listing(listing: Listing, form: ListingForm) -> Listing:
         listing.published_at = timezone.now()
         # Не включаем updated_at в save: auto_now перезапишет уже занятую версию.
         listing.save(
-            update_fields=[
-                "publication",
-                "published_at",
-                "microdistrict",
-                "bike_model",
-                "battery_count",
-                "battery_capacity",
-                "photo_ids",
-                "price_per_day",
-                "custom_equipment",
-                "description",
-                "status",
-            ]
+            update_fields=LISTING_FIELDS | {"publication", "published_at", "status"}
         )
         ListingDate.objects.filter(listing=listing).delete()
 
@@ -210,12 +205,13 @@ def update_listing(
     if "microdistrict" in changes:
         validate_microdistrict(changes["microdistrict"])
         listing.microdistrict = changes["microdistrict"]
-    _apply_details(listing, changes)
+    _apply_bike_fields(listing, changes)
     if "price_per_day" in changes:
         validate_price(changes["price_per_day"])
         listing.price_per_day = changes["price_per_day"]
+    _apply_optional_text(listing, changes)
 
-    fields = changes.keys() - {"equipment_ids", "dates"}
+    fields = changes.keys() & LISTING_FIELDS
     if fields:
         listing.save(update_fields=fields)
     if "equipment_ids" in changes:
