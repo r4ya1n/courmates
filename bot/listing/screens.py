@@ -52,7 +52,7 @@ async def render_menu(
         except TelegramBadRequest as error:
             if "message is not modified" in error.message:
                 return
-            # A saved Telegram file_id may no longer be valid for this bot.
+            # Сохранённый file_id может стать недоступен этому боту.
 
     if message.photo:
         await send_screen(message, state, text, keyboards.menu(status), step=None)

@@ -30,7 +30,6 @@ if not settings.DEBUG:
     raise RuntimeError("Загрузка тестовых данных доступна только при DEBUG=True")
 
 
-# Пользователи
 
 users_data = [
     ("Александр", "Иванов"),
@@ -48,7 +47,6 @@ users_data = [
 ]
 
 
-# Комплектация
 
 equipment_data = {
     10: "Зарядное устройство",
@@ -61,7 +59,6 @@ equipment_data = {
 }
 
 
-# Объявления
 # Номера предметов соответствуют ключам equipment_data.
 # Идентификаторы фотографий тестовые, отправлять их в Telegram нельзя.
 
@@ -145,7 +142,6 @@ listings_data = [
 ]
 
 
-# Заявки
 # Автор, микрорайон, желаемая цена, максимальная цена,
 # дни, статус, пожелания
 
@@ -216,7 +212,6 @@ requests_data = [
 ]
 
 
-# Отклики
 # Объявление, заявка, инициатор, статус, сообщение
 
 responses_data = [
@@ -264,7 +259,6 @@ requests = []
 
 
 with transaction.atomic():
-    # Загрузка пользователей
 
     for index, (first_name, last_name) in enumerate(users_data, start=1):
         user, _ = User.objects.get_or_create(
@@ -296,7 +290,6 @@ with transaction.atomic():
         )
         equipment[sort_order] = item
 
-    # Загрузка объявлений
 
     for row in listings_data:
         defaults = row.copy()
@@ -322,7 +315,6 @@ with transaction.atomic():
         )
         listings.append(listing)
 
-    # Загрузка заявок
 
     for (
         author,
@@ -363,7 +355,6 @@ with transaction.atomic():
 
         requests.append(rental_request)
 
-    # Загрузка откликов
 
     for listing, request, initiator, status, message in responses_data:
         Response.objects.exclude(status=ResponseStatus.ARCHIVED).update_or_create(
