@@ -67,7 +67,7 @@ class StaleListing(ListingError):
 
 
 class RentalValidationError(RentalRequestError, ListingError):
-    """Validation errors handled by both rental requests and listings."""
+    """Ошибки общих полей перехватываются в обеих формах."""
 
 
 class PastDates(RentalValidationError):

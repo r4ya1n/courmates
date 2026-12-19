@@ -16,7 +16,6 @@ from .validation import validate_dates, validate_microdistrict, validate_price
 def get_rental_request(
     user: User,
 ) -> RentalRequest | None:
-
     return (
         RentalRequest.objects.select_related("microdistrict")
         .prefetch_related("required_dates")
@@ -32,7 +31,6 @@ def _validate_rental_request(
     max_price: int,
     dates: list[date],
 ) -> list[date]:
-
     validate_microdistrict(microdistrict)
     validate_price(preferred_price)
     validate_price(max_price)
@@ -50,15 +48,8 @@ def _create_rental_request_dates(
     rental_request: RentalRequest,
     dates: list[date],
 ) -> None:
-
     RentalRequestDate.objects.bulk_create(
-        [
-            RentalRequestDate(
-                rental_request=rental_request,
-                date=day,
-            )
-            for day in dates
-        ]
+        [RentalRequestDate(rental_request=rental_request, date=day) for day in dates]
     )
 
 
@@ -66,7 +57,6 @@ def _get_rental_request_for_update(
     *,
     user: User,
 ) -> RentalRequest:
-
     rental_request = (
         RentalRequest.objects.select_for_update()
         .select_related("microdistrict")
@@ -90,7 +80,6 @@ def create_rental_request(
     dates: list[date],
     description: str = "",
 ) -> RentalRequest:
-
     if RentalRequest.objects.filter(author=user).exists():
         raise exceptions.RentalRequestAlreadyExists("You already have a rental request")
 
@@ -110,10 +99,7 @@ def create_rental_request(
         status=RentalRequestStatus.ACTIVE,
     )
 
-    _create_rental_request_dates(
-        rental_request=rental_request,
-        dates=unique_dates,
-    )
+    _create_rental_request_dates(rental_request=rental_request, dates=unique_dates)
 
     return rental_request
 
@@ -128,10 +114,7 @@ def update_rental_request(
     dates: list[date],
     description: str,
 ) -> RentalRequest:
-
-    rental_request = _get_rental_request_for_update(
-        user=user,
-    )
+    rental_request = _get_rental_request_for_update(user=user)
 
     unique_dates = _validate_rental_request(
         microdistrict=microdistrict,
@@ -158,10 +141,7 @@ def update_rental_request(
     expire_pending(rental_request=rental_request)
     rental_request.required_dates.all().delete()
 
-    _create_rental_request_dates(
-        rental_request=rental_request,
-        dates=unique_dates,
-    )
+    _create_rental_request_dates(rental_request=rental_request, dates=unique_dates)
 
     return rental_request
 
@@ -171,21 +151,15 @@ def activate_rental_request(
     *,
     user: User,
 ) -> RentalRequest:
-
-    rental_request = _get_rental_request_for_update(
-        user=user,
-    )
+    rental_request = _get_rental_request_for_update(user=user)
 
     if rental_request.status != RentalRequestStatus.PAUSED:
         raise exceptions.RentalRequestAlreadyActive("Rental request is already active")
 
-    dates = list(
-        rental_request.required_dates.values_list(
-            "date",
-            flat=True,
-        )
-    )
-    dates = [day for day in dates if day >= timezone.localdate()] or dates
+    dates = list(rental_request.required_dates.values_list("date", flat=True))
+    today = timezone.localdate()
+    # Если все даты прошли, валидатор должен вернуть PastDates, а не MissingDates.
+    dates = [day for day in dates if day >= today] or dates
 
     _validate_rental_request(
         microdistrict=rental_request.microdistrict,
@@ -206,10 +180,7 @@ def pause_rental_request(
     *,
     user: User,
 ) -> RentalRequest:
-
-    rental_request = _get_rental_request_for_update(
-        user=user,
-    )
+    rental_request = _get_rental_request_for_update(user=user)
 
     if rental_request.status != RentalRequestStatus.ACTIVE:
         raise exceptions.RentalRequestAlreadyPaused("Rental request is already paused")

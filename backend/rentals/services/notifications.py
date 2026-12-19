@@ -1,17 +1,20 @@
-from rentals.models import ListingEvent, RentalRequest
+from users.models import User
 
-from .search import match
+from rentals.choices import ListingStatus, RentalRequestStatus
+from rentals.models import Listing, ListingEvent, RentalRequest
+
+from .search import Card, match
 
 
-def recipients(listing):
-    if listing.status != "active":
+def recipients(listing: Listing) -> list[tuple[User, Card]]:
+    if listing.status != ListingStatus.ACTIVE:
         return []
     notified = ListingEvent.objects.filter(
         kind="match", listing=listing, publication=listing.publication
     ).values("user_id")
     requests = (
         RentalRequest.objects.filter(
-            status="active",
+            status=RentalRequestStatus.ACTIVE,
             author__notify_matches=True,
             author__telegram_id__isnull=False,
         )

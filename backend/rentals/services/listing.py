@@ -24,6 +24,17 @@ from .validation import (
     validate_price,
 )
 
+REQUIRED_FIELDS = {
+    "microdistrict",
+    "bike_model",
+    "battery_count",
+    "battery_capacity",
+    "photo_ids",
+    "price_per_day",
+    "dates",
+}
+EDITABLE_FIELDS = REQUIRED_FIELDS | {"equipment_ids", "custom_equipment", "description"}
+
 
 class ListingForm(TypedDict):
     microdistrict: Microdistrict
@@ -53,18 +64,20 @@ class ListingChanges(TypedDict, total=False):
 
 def _clean_optional_text(value: str) -> str:
     if not isinstance(value, str):
-        raise exceptions.ListingError("Custom equipment and description must be strings")
+        raise exceptions.ListingError(
+            "Custom equipment and description must be strings"
+        )
     return value.strip()
 
 
-def _listings_with_details() -> QuerySet[Listing]:
+def listings_with_details() -> QuerySet[Listing]:
     return Listing.objects.select_related(
         "owner", "microdistrict__district__city"
     ).prefetch_related("available_dates", "equipment")
 
 
 def get_listing(user: User) -> Listing | None:
-    return _listings_with_details().filter(owner=user).first()
+    return listings_with_details().filter(owner=user).first()
 
 
 def _create_listing_dates(*, listing: Listing, dates: list[date]) -> None:
@@ -73,8 +86,25 @@ def _create_listing_dates(*, listing: Listing, dates: list[date]) -> None:
     )
 
 
+def _apply_details(listing: Listing, changes: ListingForm | ListingChanges) -> None:
+    if "bike_model" in changes:
+        listing.bike_model = validate_bike_model(changes["bike_model"])
+    if "battery_count" in changes:
+        listing.battery_count = validate_battery_count(changes["battery_count"])
+    if "battery_capacity" in changes:
+        listing.battery_capacity = validate_battery_capacity(
+            changes["battery_capacity"]
+        )
+    if "photo_ids" in changes:
+        listing.photo_ids = validate_photo_ids(changes["photo_ids"])
+    if "custom_equipment" in changes:
+        listing.custom_equipment = _clean_optional_text(changes["custom_equipment"])
+    if "description" in changes:
+        listing.description = _clean_optional_text(changes["description"])
+
+
 def _publish_listing(listing: Listing, form: ListingForm) -> Listing:
-    if not ListingForm.__required_keys__ <= form.keys() <= ListingForm.__annotations__.keys():
+    if not REQUIRED_FIELDS <= form.keys() <= EDITABLE_FIELDS:
         raise exceptions.ListingError("Expected a complete listing form")
 
     validate_microdistrict(form["microdistrict"])
@@ -83,14 +113,12 @@ def _publish_listing(listing: Listing, form: ListingForm) -> Listing:
     equipment_ids = form.get("equipment_ids")
     equipment = validate_equipment_ids([] if equipment_ids is None else equipment_ids)
 
+    # При повторной публикации пропущенные поля не должны остаться от старой.
+    form.setdefault("custom_equipment", "")
+    form.setdefault("description", "")
     listing.microdistrict = form["microdistrict"]
-    listing.bike_model = validate_bike_model(form["bike_model"])
-    listing.battery_count = validate_battery_count(form["battery_count"])
-    listing.battery_capacity = validate_battery_capacity(form["battery_capacity"])
-    listing.photo_ids = validate_photo_ids(form["photo_ids"])
     listing.price_per_day = form["price_per_day"]
-    listing.custom_equipment = _clean_optional_text(form.get("custom_equipment", ""))
-    listing.description = _clean_optional_text(form.get("description", ""))
+    _apply_details(listing, form)
     listing.status = ListingStatus.ACTIVE
 
     if listing.pk is None:
@@ -101,17 +129,27 @@ def _publish_listing(listing: Listing, form: ListingForm) -> Listing:
         )
         listing.publication += 1
         listing.published_at = timezone.now()
-        # The conditional version update already advanced updated_at.
-        listing.save(update_fields=[
-            "publication", "published_at",
-            "microdistrict", "bike_model", "battery_count", "battery_capacity",
-            "photo_ids", "price_per_day", "custom_equipment", "description", "status",
-        ])
+        # Не включаем updated_at в save: auto_now перезапишет уже занятую версию.
+        listing.save(
+            update_fields=[
+                "publication",
+                "published_at",
+                "microdistrict",
+                "bike_model",
+                "battery_count",
+                "battery_capacity",
+                "photo_ids",
+                "price_per_day",
+                "custom_equipment",
+                "description",
+                "status",
+            ]
+        )
         ListingDate.objects.filter(listing=listing).delete()
 
     listing.equipment.set(equipment)
     _create_listing_dates(listing=listing, dates=dates)
-    return _listings_with_details().get(pk=listing.pk)
+    return listings_with_details().get(pk=listing.pk)
 
 
 @transaction.atomic
@@ -131,7 +169,7 @@ def _get_listing_for_update(
         raise exceptions.StaleListing("Expected a timezone-aware listing timestamp")
 
     owned = Listing.objects.filter(pk=listing_id, owner=user)
-    # Check the version in the first write, before reading any data on SQLite.
+    # В SQLite сначала записываем версию, чтобы не повышать блокировку после чтения.
     updated_at = max(timezone.now(), expected_updated_at + timedelta(microseconds=1))
     if not owned.filter(updated_at=expected_updated_at).update(updated_at=updated_at):
         if not owned.exists():
@@ -163,7 +201,7 @@ def update_listing(
     expected_updated_at: datetime,
     **changes: Unpack[ListingChanges],
 ) -> Listing:
-    if not changes or changes.keys() - ListingChanges.__optional_keys__:
+    if not changes or changes.keys() - EDITABLE_FIELDS:
         raise exceptions.ListingError("Expected editable listing fields")
 
     listing = _get_listing_for_update(
@@ -172,21 +210,10 @@ def update_listing(
     if "microdistrict" in changes:
         validate_microdistrict(changes["microdistrict"])
         listing.microdistrict = changes["microdistrict"]
-    if "bike_model" in changes:
-        listing.bike_model = validate_bike_model(changes["bike_model"])
-    if "battery_count" in changes:
-        listing.battery_count = validate_battery_count(changes["battery_count"])
-    if "battery_capacity" in changes:
-        listing.battery_capacity = validate_battery_capacity(changes["battery_capacity"])
-    if "photo_ids" in changes:
-        listing.photo_ids = validate_photo_ids(changes["photo_ids"])
+    _apply_details(listing, changes)
     if "price_per_day" in changes:
         validate_price(changes["price_per_day"])
         listing.price_per_day = changes["price_per_day"]
-    if "custom_equipment" in changes:
-        listing.custom_equipment = _clean_optional_text(changes["custom_equipment"])
-    if "description" in changes:
-        listing.description = _clean_optional_text(changes["description"])
 
     fields = changes.keys() - {"equipment_ids", "dates"}
     if fields:
@@ -199,7 +226,7 @@ def update_listing(
         ListingDate.objects.filter(listing=listing).delete()
         _create_listing_dates(listing=listing, dates=dates)
 
-    return _listings_with_details().get(pk=listing.pk)
+    return listings_with_details().get(pk=listing.pk)
 
 
 def update_listing_dates(
@@ -219,7 +246,7 @@ def update_listing_dates(
 
 def _get_listing_for_status_change(*, user: User, target: ListingStatus) -> Listing:
     owned = Listing.objects.filter(owner=user)
-    # Reserve the transition before validation so concurrent requests cannot both win.
+    # Условная запись резервирует переход до проверки дат. При ошибке транзакция откатится.
     next_version = Greatest(F("updated_at") + timedelta(microseconds=1), timezone.now())
     if not owned.exclude(status=target).update(updated_at=next_version):
         if not owned.exists():
@@ -228,7 +255,7 @@ def _get_listing_for_status_change(*, user: User, target: ListingStatus) -> List
             raise exceptions.ListingAlreadyPaused("Listing is already paused")
         raise exceptions.ListingAlreadyActive("Listing is already active")
 
-    return _listings_with_details().get(owner=user)
+    return listings_with_details().get(owner=user)
 
 
 @transaction.atomic

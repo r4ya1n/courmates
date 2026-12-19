@@ -8,8 +8,7 @@ def get_active_equipment() -> list[Equipment]:
 
 def validate_equipment_ids(equipment_ids: object) -> list[Equipment]:
     if not isinstance(equipment_ids, list) or any(
-        type(item_id) is not int or not 0 < item_id < 2**63
-        for item_id in equipment_ids
+        type(item_id) is not int or not 0 < item_id < 2**63 for item_id in equipment_ids
     ):
         raise exceptions.EquipmentUnavailable("Invalid equipment IDs")
 

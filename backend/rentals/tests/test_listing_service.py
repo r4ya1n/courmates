@@ -111,6 +111,14 @@ class ListingServiceTests(ListingTestCase):
         self.assertEqual(saved.status, ListingStatus.PAUSED)
         self.assertEqual(list(saved.equipment.all()), [self.lock])
 
+    def test_publication_requires_complete_form_without_extra_fields(self):
+        incomplete = self.data.copy()
+        del incomplete["dates"]
+        for form in (incomplete, {**self.data, "status": ListingStatus.PAUSED}):
+            with self.subTest(fields=form.keys()), self.assertRaises(exceptions.ListingError):
+                create_listing(**form)
+        self.assertFalse(Listing.objects.exists())
+
     def test_invalid_publication(self):
         self.lock.is_active = False
         self.lock.save(update_fields=["is_active"])
@@ -261,6 +269,12 @@ class ListingUpdateTests(ListingTestCase):
             with self.subTest(field=field), self.assertRaises(exceptions.ListingError):
                 update_listing(**payload)
         self.assertEqual(Listing.objects.get().owner, self.user)
+
+    def test_empty_update_and_protected_fields_leave_version_intact(self):
+        for changes in ({}, {"publication": 2}, {"status": ListingStatus.PAUSED}):
+            with self.subTest(changes=changes), self.assertRaises(exceptions.ListingError):
+                update_listing(**self.edit, **changes)
+        self.assertEqual(Listing.objects.get().updated_at, self.listing.updated_at)
 
     def test_invalid_changes_leave_version_intact(self):
         for changes, error in [

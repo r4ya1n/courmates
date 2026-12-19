@@ -8,18 +8,26 @@ from locations.models import Microdistrict
 from rentals import exceptions
 from rentals.models import Listing
 
+MAX_LISTING_PHOTOS = 5
+
 
 def validate_microdistrict(microdistrict: Microdistrict) -> None:
-    if not isinstance(microdistrict, Microdistrict) or not Microdistrict.objects.filter(
-        pk=microdistrict.pk,
-        is_active=True,
-        district__is_active=True,
-        district__city__is_active=True,
-    ).exists():
-        raise exceptions.MicrodistrictUnavailable("Selected microdistrict is unavailable")
+    if (
+        not isinstance(microdistrict, Microdistrict)
+        or not Microdistrict.objects.filter(
+            pk=microdistrict.pk,
+            is_active=True,
+            district__is_active=True,
+            district__city__is_active=True,
+        ).exists()
+    ):
+        raise exceptions.MicrodistrictUnavailable(
+            "Selected microdistrict is unavailable"
+        )
 
 
 def validate_price(price: int) -> None:
+    # bool наследует int, но не является допустимой ценой.
     if type(price) is not int or price <= 0:
         raise exceptions.NonPositivePrice("Price must be a positive integer")
 
@@ -62,7 +70,9 @@ def validate_battery_count(battery_count: object) -> int:
     if type(battery_count) is not int:
         raise exceptions.InvalidBatteryCount("Battery count must be an integer")
 
-    _validate_listing_field("battery_count", battery_count, exceptions.InvalidBatteryCount)
+    _validate_listing_field(
+        "battery_count", battery_count, exceptions.InvalidBatteryCount
+    )
     return battery_count
 
 
@@ -71,12 +81,14 @@ def validate_battery_capacity(battery_capacity: object) -> str:
         raise exceptions.InvalidBatteryCapacity("Battery capacity is required")
 
     value = battery_capacity.strip()
-    _validate_listing_field("battery_capacity", value, exceptions.InvalidBatteryCapacity)
+    _validate_listing_field(
+        "battery_capacity", value, exceptions.InvalidBatteryCapacity
+    )
     return value
 
 
 def validate_photo_ids(photo_ids: object) -> list[str]:
-    if not isinstance(photo_ids, list) or not 1 <= len(photo_ids) <= 5:
+    if not isinstance(photo_ids, list) or not 1 <= len(photo_ids) <= MAX_LISTING_PHOTOS:
         raise exceptions.InvalidPhotoIds("Expected a list of one to five photos")
 
     result: list[str] = []
