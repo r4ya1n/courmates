@@ -8,9 +8,9 @@ class SearchVisit(models.Model):
     visited_at = models.DateTimeField()
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["user", "mode"], name="last_search_visit")
-        ]
+        constraints = (
+            models.UniqueConstraint(fields=["user", "mode"], name="last_search_visit"),
+        )
 
 
 class ListingEvent(models.Model):
@@ -26,9 +26,9 @@ class ListingEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [
+        constraints = (
             models.UniqueConstraint(
                 fields=["user", "listing", "publication", "kind", "mode"],
                 name="unique_listing_event",
-            )
-        ]
+            ),
+        )

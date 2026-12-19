@@ -1,8 +1,8 @@
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from bot.active_message import reset_flow
 from aiogram.types import CallbackQuery, Message
 
+from bot.active_message import reset_flow
 from bot.keyboards.rent import profile_keyboard, rent_keyboard
 from bot.texts.rent import PROFILE_TEXT, RENT_TEXT
 

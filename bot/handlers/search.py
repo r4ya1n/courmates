@@ -8,10 +8,10 @@ from django.utils import timezone
 from rentals.models import Listing
 from rentals.services.search import current_days, record_view, search
 
-from bot.notifications import notify_response
 from bot.active_message import callback_message, reset_flow
 from bot.keyboards.market import buttons, card_buttons
 from bot.listing.screens import preview_photos
+from bot.notifications import notify_response
 from bot.texts.market import bike
 
 router = Router()
@@ -34,14 +34,24 @@ async def menu(callback, message, user, state):
     if count:
         text += f"\n🆕 Новых объявлений с прошлого посещения — {count}"
     rows = []
-    active = request and request.status == "active" and current_days(request.required_dates)
+    active = (
+        request and request.status == "active" and current_days(request.required_dates)
+    )
     if active:
-        rows.append((f"🎯 Подходящие мне ({sum(c.suitable for c in cards)})", "browse:fit"))
+        rows.append(
+            (f"🎯 Подходящие мне ({sum(c.suitable for c in cards)})", "browse:fit")
+        )
     elif request:
-        text += "\nВозобновите заявку." if request.status == "paused" else "\nОбновите даты заявки."
+        text += (
+            "\nВозобновите заявку."
+            if request.status == "paused"
+            else "\nОбновите даты заявки."
+        )
     rows.append((f"🚲 Все велосипеды ({len(cards)})", "browse:all"))
     if not active:
-        rows.append(REQUEST if request else ("📝 Создать заявку", "rent:rental_request:create"))
+        rows.append(
+            REQUEST if request else ("📝 Создать заявку", "rent:rental_request:create")
+        )
     await screen(message, state, text, [*rows, BACK])
 
 
@@ -52,7 +62,9 @@ async def send_card(message: Message, state, user, card, *, queue=None, started=
     if card.listing.photo_ids:
         try:
             if len(unescape(text)) <= 1024:
-                sent = await message.answer_photo(card.listing.photo_ids[0], caption=text, reply_markup=markup)
+                sent = await message.answer_photo(
+                    card.listing.photo_ids[0], caption=text, reply_markup=markup
+                )
             else:
                 await message.answer_photo(card.listing.photo_ids[0])
         except TelegramBadRequest:
@@ -60,7 +72,9 @@ async def send_card(message: Message, state, user, card, *, queue=None, started=
     if not sent:
         sent = await message.answer(text, reply_markup=markup)
     await reset_flow(state, sent.message_id)
-    await state.update_data(queue=queue, card_key=card.key, old_buttons=card_buttons(card, active=False))
+    await state.update_data(
+        queue=queue, card_key=card.key, old_buttons=card_buttons(card, active=False)
+    )
     await sync_to_async(record_view)(user, card.listing, started)
 
 
@@ -75,15 +89,22 @@ async def browse(callback, message, user, state):
             return
         started = None
         try:
-            await message.edit_reply_markup(reply_markup=await state.get_value("old_buttons"))
+            await message.edit_reply_markup(
+                reply_markup=await state.get_value("old_buttons")
+            )
         except TelegramBadRequest:
             pass
     else:
         mode = callback.data.split(":")[1]
-        queue = dict(mode=mode, seen=0, items=[
-            (c.listing.pk, c.listing.publication, c.new)
-            for c in cards if mode == "all" or c.suitable
-        ])
+        queue = {
+            "mode": mode,
+            "seen": 0,
+            "items": [
+                (c.listing.pk, c.listing.publication, c.new)
+                for c in cards
+                if mode == "all" or c.suitable
+            ],
+        }
     fit = queue["mode"] == "fit"
     current = {(c.listing.pk, c.listing.publication): c for c in cards}
     while queue["items"]:
@@ -99,11 +120,19 @@ async def browse(callback, message, user, state):
     if fit:
         rows.append((f"🚲 Все велосипеды ({len(cards)})", "browse:all"))
     if seen:
-        text = "🎉 Вы посмотрели все подходящие велосипеды!" if fit else "🏁 Вы посмотрели все велосипеды!"
+        text = (
+            "🎉 Вы посмотрели все подходящие велосипеды!"
+            if fit
+            else "🏁 Вы посмотрели все велосипеды!"
+        )
         text += f"\nПосмотрено — {seen} из {seen}"
         rows.append(("🔄 Смотреть заново", "browse:" + queue["mode"]))
     else:
-        text = "😔 Пока нет подходящих велосипедов" if fit else "Пока нет велосипедов. Загляните позже."
+        text = (
+            "😔 Пока нет подходящих велосипедов"
+            if fit
+            else "Пока нет велосипедов. Загляните позже."
+        )
         rows.append(REQUEST)
     await screen(message, state, text, [*rows, ("← Назад", "rent:search")])
 
@@ -114,8 +143,15 @@ async def resolve(user, key):
     for card in cards:
         if card.listing.pk == pk and card.listing.publication == version:
             return card, None
-    paused = await Listing.objects.filter(pk=pk, publication=version, status="paused").aexists()
-    return None, "Объявление временно недоступно." if paused else "Объявление больше неактуально."
+    paused = await Listing.objects.filter(
+        pk=pk, publication=version, status="paused"
+    ).aexists()
+    return (
+        None,
+        "Объявление временно недоступно."
+        if paused
+        else "Объявление больше неактуально.",
+    )
 
 
 KEY = r"[1-9][0-9]{0,17}:[1-9][0-9]{0,9}:[0-9]{1,18}"
@@ -155,7 +191,7 @@ async def return_to_bike(message, state, user):
 
 @router.callback_query(F.data.regexp("^apply:" + KEY + "$"))
 async def respond(callback, message, user, state):
-    from rentals.services.responses import apply, ResponseError
+    from rentals.services.responses import ResponseError, apply
 
     key = callback.data.split(":", 1)[1]
     card, error = await resolve(user, key)
@@ -165,8 +201,13 @@ async def respond(callback, message, user, state):
     if card.pending:
         await callback.answer("✅ Отклик уже отправлен")
         return
-    if await state.get_state() and (key != card.key or not card.required or not user.phone):
-        await callback.answer("Завершите или отмените заполнение анкеты, чтобы сохранить введённые данные.", show_alert=True)
+    if await state.get_state() and (
+        key != card.key or not card.required or not user.phone
+    ):
+        await callback.answer(
+            "Завершите или отмените заполнение анкеты, чтобы сохранить введённые данные.",
+            show_alert=True,
+        )
         return
     if key != card.key:
         await callback.answer("Условия изменились. Проверьте обновлённое объявление.")
@@ -175,10 +216,16 @@ async def respond(callback, message, user, state):
     if not card.required or not user.phone:
         await callback.answer()
         request, _ = await sync_to_async(search)(user)
-        row = REQUEST if request else ("📝 Создать заявку", "rent:rental_request:create")
-        await screen(message, state, "Чтобы откликнуться, создайте или обновите активную заявку "
-                     "и подтвердите телефон. После этого вы вернётесь к велосипеду.",
-                     [row, ("← Назад", "rent:search")])
+        row = (
+            REQUEST if request else ("📝 Создать заявку", "rent:rental_request:create")
+        )
+        await screen(
+            message,
+            state,
+            "Чтобы откликнуться, создайте или обновите активную заявку "
+            "и подтвердите телефон. После этого вы вернётесь к велосипеду.",
+            [row, ("← Назад", "rent:search")],
+        )
         await state.update_data(return_bike=key)
         return
     try:
@@ -193,8 +240,12 @@ async def respond(callback, message, user, state):
     if active:
         await state.update_data(old_buttons=card_buttons(card, active=False))
     try:
-        await message.edit_reply_markup(reply_markup=card_buttons(
-            card, next_page=active and bool(await state.get_value("queue")), active=active
-        ))
+        await message.edit_reply_markup(
+            reply_markup=card_buttons(
+                card,
+                next_page=active and bool(await state.get_value("queue")),
+                active=active,
+            )
+        )
     except TelegramBadRequest:
         pass

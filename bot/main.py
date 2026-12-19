@@ -12,15 +12,15 @@ from bot.django_setup import setup_django
 
 setup_django()
 
-from bot.phone import router as phone_router
-from bot.handlers.responses import router as responses_router
-from bot.handlers.search import router as search_router
 from bot.handlers.lend import router as lend_router
 from bot.handlers.rent import router as rent_router
+from bot.handlers.responses import router as responses_router
+from bot.handlers.search import router as search_router
 from bot.handlers.start import router as start_router
 from bot.listing.router import router as listing_router
 from bot.middlewares.album import ListingAlbumMiddleware
 from bot.middlewares.user import UserMiddleware
+from bot.phone import router as phone_router
 from bot.rental_request.router import router as rental_request_router
 
 

@@ -16,9 +16,9 @@ from rentals.services.rental_request import (
 )
 from users.models import User
 
-from bot.phone import request_phone
 from bot.active_message import reset_flow
 from bot.calendar_view import handle_calendar
+from bot.phone import request_phone
 from bot.validators import parse_price
 
 from . import screens, texts

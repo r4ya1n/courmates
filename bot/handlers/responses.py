@@ -7,10 +7,10 @@ from django.utils import timezone
 from rentals.services.responses import ResponseError, change, inbox
 from rentals.services.search import match
 
-from bot.notifications import notify_response
 from bot.active_message import callback_message, reset_flow
 from bot.handlers.search import screen
 from bot.keyboards.market import buttons
+from bot.notifications import notify_response
 from bot.texts.market import bike, contacts, request_card
 
 router = Router()
@@ -20,12 +20,17 @@ router.callback_query.filter(callback_message)
 async def overview(message, state, user, role):
     groups = await sync_to_async(inbox)(user, role)
     label = "📥 Входящие" if role == "lend" else "📤 Исходящие"
-    await screen(message, state, "💬 Отклики", [
-        (f"🤝 Принятые ({len(groups['accepted'])})", f"box:{role}:accepted:0"),
-        (f"{label} ({len(groups['pending'])})", f"box:{role}:pending:0"),
-        ("🗂 Архив", f"box:{role}:archive:0"),
-        ("← Назад", role),
-    ])
+    await screen(
+        message,
+        state,
+        "💬 Отклики",
+        [
+            (f"🤝 Принятые ({len(groups['accepted'])})", f"box:{role}:accepted:0"),
+            (f"{label} ({len(groups['pending'])})", f"box:{role}:pending:0"),
+            ("🗂 Архив", f"box:{role}:archive:0"),
+            ("← Назад", role),
+        ],
+    )
 
 
 @router.callback_query(F.data.in_({"rent:responses", "lend:responses"}))
@@ -34,14 +39,21 @@ async def menu(callback, message, state, user):
     await overview(message, state, user, callback.data.split(":")[0])
 
 
-@router.callback_query(F.data.regexp(r"^box:(rent|lend):(accepted|pending|archive):[0-9]{1,9}$"))
+@router.callback_query(
+    F.data.regexp(r"^box:(rent|lend):(accepted|pending|archive):[0-9]{1,9}$")
+)
 async def show(callback, message, state, user):
     await callback.answer()
     _, role, folder, index = callback.data.split(":")
     items = (await sync_to_async(inbox)(user, role))[folder]
     back = ("← Назад", role + ":responses")
     if int(index) >= len(items):
-        await screen(message, state, "Больше откликов нет." if items else "Пока нет откликов.", [back])
+        await screen(
+            message,
+            state,
+            "Больше откликов нет." if items else "Пока нет откликов.",
+            [back],
+        )
         return
     item = items[int(index)]
     listing = item.listing
@@ -64,17 +76,25 @@ async def show(callback, message, state, user):
     if role == "rent" and same:
         rows.append(("🚲 Посмотреть объявление", action + "details"))
     if item.status == "accepted":
-        rows.append(("↩️ Восстановить", action + "restore") if folder == "archive"
-                    else ("🗂 Переместить в архив", action + "archive"))
+        rows.append(
+            ("↩️ Восстановить", action + "restore")
+            if folder == "archive"
+            else ("🗂 Переместить в архив", action + "archive")
+        )
     elif item.status == "pending":
         if role == "lend":
-            rows += [("✅ Принять", action + "accept"), ("❌ Отклонить", action + "reject")]
+            rows += [
+                ("✅ Принять", action + "accept"),
+                ("❌ Отклонить", action + "reject"),
+            ]
         else:
             rows.append(("🚫 Отозвать отклик", action + "cancel"))
-    rows += [("➡️ Следующий отклик", f"box:{role}:{folder}:{int(index)+1}"), back]
+    rows += [("➡️ Следующий отклик", f"box:{role}:{folder}:{int(index) + 1}"), back]
     if role == "rent" and same and listing.photo_ids and len(unescape(text)) <= 1024:
         try:
-            sent = await message.answer_photo(listing.photo_ids[0], caption=text, reply_markup=buttons(*rows))
+            sent = await message.answer_photo(
+                listing.photo_ids[0], caption=text, reply_markup=buttons(*rows)
+            )
             await reset_flow(state, sent.message_id)
             return
         except TelegramBadRequest:
@@ -82,12 +102,18 @@ async def show(callback, message, state, user):
     await screen(message, state, text, rows)
 
 
-@router.callback_query(F.data.regexp(r"^act:(rent|lend):[0-9]{1,18}:(details|accept|reject|cancel|archive|restore)$"))
+@router.callback_query(
+    F.data.regexp(
+        r"^act:(rent|lend):[0-9]{1,18}:(details|accept|reject|cancel|archive|restore)$"
+    )
+)
 async def act(callback, message, state, user):
     _, role, pk, action = callback.data.split(":")
     if action == "details":
         groups = await sync_to_async(inbox)(user, role)
-        item = next((r for group in groups.values() for r in group if r.pk == int(pk)), None)
+        item = next(
+            (r for group in groups.values() for r in group if r.pk == int(pk)), None
+        )
         if not item or item.publication != item.listing.publication or role != "rent":
             await callback.answer("Объявление недоступно.")
             return
@@ -103,6 +129,11 @@ async def act(callback, message, state, user):
     if action == "accept":
         await notify_response(message.bot, item)
         text, rows = contacts(item, role)
-        await screen(message, state, "🤝 Отклик принят!" + text, [*rows, ("← Назад", role + ":responses")])
+        await screen(
+            message,
+            state,
+            "🤝 Отклик принят!" + text,
+            [*rows, ("← Назад", role + ":responses")],
+        )
     else:
         await overview(message, state, user, role)

@@ -1,5 +1,6 @@
-from rentals.models import ListingEvent, SearchVisit
 from django.contrib import admin
+
+from rentals.models import ListingEvent, SearchVisit
 
 from .models import (
     Equipment,

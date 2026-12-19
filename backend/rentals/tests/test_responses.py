@@ -1,10 +1,11 @@
 from datetime import timedelta
 
 from rentals.models import ListingDate, Response
-from rentals.services.listing import create_listing, pause_listing, activate_listing
+from rentals.services.listing import activate_listing, create_listing, pause_listing
 from rentals.services.rental_request import create_rental_request
-from rentals.services.responses import apply, change, inbox, ResponseError
+from rentals.services.responses import ResponseError, apply, change, inbox
 from rentals.services.search import search
+
 from .test_listing_service import ListingTestCase
 
 
@@ -15,9 +16,13 @@ class ResponseTests(ListingTestCase):
             user.phone = "+70000000000"
             user.save()
         self.listing = create_listing(**self.data)
-        create_rental_request(user=self.other, microdistrict=self.area,
-                              preferred_price=100, max_price=200,
-                              dates=[self.tomorrow + timedelta(days=1)])
+        create_rental_request(
+            user=self.other,
+            microdistrict=self.area,
+            preferred_price=100,
+            max_price=200,
+            dates=[self.tomorrow + timedelta(days=1)],
+        )
         self.key = search(self.other)[1][0].key
         self.item = apply(self.other, self.key)
 
@@ -58,7 +63,8 @@ class ResponseTests(ListingTestCase):
 
         change(self.user, "lend", self.item.pk, "accept")
         saved = recreate_listing(
-            listing_id=self.listing.pk, expected_updated_at=self.listing.updated_at,
+            listing_id=self.listing.pk,
+            expected_updated_at=self.listing.updated_at,
             **self.data,
         )
         with self.assertRaises(ResponseError):
@@ -73,8 +79,12 @@ class ResponseTests(ListingTestCase):
         from rentals.services.listing import update_listing
 
         change(self.other, "rent", self.item.pk, "cancel")
-        update_listing(user=self.user, listing_id=self.listing.pk,
-                       expected_updated_at=self.listing.updated_at, price_per_day=900)
+        update_listing(
+            user=self.user,
+            listing_id=self.listing.pk,
+            expected_updated_at=self.listing.updated_at,
+            price_per_day=900,
+        )
         with self.assertRaises(ResponseError):
             apply(self.other, self.key)
         apply(self.other, search(self.other)[1][0].key)

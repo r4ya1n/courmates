@@ -2,10 +2,10 @@ from aiogram import F, Router
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
-from bot.phone import Phone
 
 from bot.active_message import send_screen
 from bot.keyboards.start import start_keyboard
+from bot.phone import Phone
 from bot.texts.start import START_TEXT
 
 router = Router()

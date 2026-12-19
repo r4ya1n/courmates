@@ -14,7 +14,9 @@ class PhoneTests(IsolatedAsyncioTestCase):
         self.state.get_value.return_value = "renter"
         self.user = SimpleNamespace(telegram_id=7, pk=1, arefresh_from_db=AsyncMock())
         self.message = SimpleNamespace(
-            text=None, from_user=SimpleNamespace(id=7), answer=AsyncMock(),
+            text=None,
+            from_user=SimpleNamespace(id=7),
+            answer=AsyncMock(),
             contact=SimpleNamespace(user_id=8, phone_number="+79990000000"),
         )
 
@@ -32,9 +34,10 @@ class PhoneTests(IsolatedAsyncioTestCase):
 
     async def test_own_contact_continues_publication(self):
         self.message.contact.user_id = 7
-        with patch("bot.phone.User.objects.filter") as query, patch(
-            "bot.rental_request.create.finish"
-        ) as finish:
+        with (
+            patch("bot.phone.User.objects.filter") as query,
+            patch("bot.rental_request.create.finish") as finish,
+        ):
             query.return_value.aupdate = AsyncMock()
             await receive(self.message, self.state, self.user)
             query.return_value.aupdate.assert_awaited_once_with(phone="+79990000000")

@@ -7,6 +7,7 @@ from django.utils import timezone
 from geopy.distance import geodesic
 
 from rentals.models import Listing, ListingEvent, RentalRequest, Response, SearchVisit
+
 from .expiry import expire_pending
 from .listing import _listings_with_details
 from .rental_request import get_rental_request
@@ -62,11 +63,17 @@ class Card:
     @property
     def key(self):
         item = self.listing
-        return f"{item.pk}:{item.publication}:{int(item.updated_at.timestamp() * 1000000)}"
+        return (
+            f"{item.pk}:{item.publication}:{int(item.updated_at.timestamp() * 1000000)}"
+        )
 
 
 def match(listing: Listing, request: RentalRequest | None):
-    required = current_days(request.required_dates) if request and request.status == "active" else set()
+    required = (
+        current_days(request.required_dates)
+        if request and request.status == "active"
+        else set()
+    )
     card = Card(listing, current_days(listing.available_dates), required)
     if not required:
         return card
@@ -84,25 +91,38 @@ def match(listing: Listing, request: RentalRequest | None):
 
 
 def available_listings(user):
-    return _listings_with_details().filter(
-        status="active", available_dates__date__gte=timezone.localdate(),
-        microdistrict__is_active=True, microdistrict__district__is_active=True,
-        microdistrict__district__city__is_active=True,
-        microdistrict__district__city__name="Пермь",
-    ).exclude(owner=user).distinct()
+    return (
+        _listings_with_details()
+        .filter(
+            status="active",
+            available_dates__date__gte=timezone.localdate(),
+            microdistrict__is_active=True,
+            microdistrict__district__is_active=True,
+            microdistrict__district__city__is_active=True,
+            microdistrict__district__city__name="Пермь",
+        )
+        .exclude(owner=user)
+        .distinct()
+    )
 
 
 def search(user):
     request = get_rental_request(user)
     last = SearchVisit.objects.filter(user=user, mode="all").first()
-    viewed = set(ListingEvent.objects.filter(
-        user=user, kind="view", publication=F("listing__publication")
-    ).values_list("listing_id", flat=True))
+    viewed = set(
+        ListingEvent.objects.filter(
+            user=user, kind="view", publication=F("listing__publication")
+        ).values_list("listing_id", flat=True)
+    )
     if request and not current_days(request.required_dates):
         expire_pending(rental_request=request)
-    pending = set(Response.objects.filter(
-        rental_request__author=user, status="pending", publication=F("listing__publication")
-    ).values_list("listing_id", flat=True))
+    pending = set(
+        Response.objects.filter(
+            rental_request__author=user,
+            status="pending",
+            publication=F("listing__publication"),
+        ).values_list("listing_id", flat=True)
+    )
     cards = []
     for listing in available_listings(user):
         card = match(listing, request)
@@ -111,10 +131,14 @@ def search(user):
         published = listing.published_at or listing.created_at
         card.new = bool(last and published > last.visited_at and not card.viewed)
         cards.append(card)
-    cards.sort(key=lambda c: (
-        c.group, -c.score, -(c.listing.published_at or c.listing.created_at).timestamp(),
-        -c.listing.pk,
-    ))
+    cards.sort(
+        key=lambda c: (
+            c.group,
+            -c.score,
+            -(c.listing.published_at or c.listing.created_at).timestamp(),
+            -c.listing.pk,
+        )
+    )
     return request, cards
 
 

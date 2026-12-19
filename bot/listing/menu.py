@@ -64,6 +64,7 @@ async def cancel(
 @router.callback_query(F.data == "lend:listing:warn")
 async def warn(callback: CallbackQuery, message: Message, state: FSMContext):
     from aiogram.utils.keyboard import InlineKeyboardBuilder
+
     from bot.active_message import send_screen
 
     await callback.answer()

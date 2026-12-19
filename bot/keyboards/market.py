@@ -14,7 +14,10 @@ def buttons(*rows):
 def card_buttons(card, *, next_page=False, active=True):
     rows = [
         (f"📸 Все фотографии ({len(card.listing.photo_ids)})", "photos:" + card.key),
-        ("✅ Отклик отправлен" if card.pending else "💬 Откликнуться", "apply:" + card.key),
+        (
+            "✅ Отклик отправлен" if card.pending else "💬 Откликнуться",
+            "apply:" + card.key,
+        ),
     ]
     if next_page:
         rows.append(("🚲 Следующий байк", "browse:next"))

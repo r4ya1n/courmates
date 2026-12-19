@@ -27,10 +27,10 @@ from rentals.services.validation import (
 )
 from users.models import User
 
-from bot.notifications import notify_matches
-from bot.phone import request_phone
 from bot.active_message import reset_flow
 from bot.calendar_view import handle_calendar
+from bot.notifications import notify_matches
+from bot.phone import request_phone
 from bot.validators import parse_price
 
 from . import keyboards, screens, texts

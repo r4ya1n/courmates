@@ -2,6 +2,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from rentals.models import Response
+
 from .expiry import expire_pending
 from .rental_request import get_rental_request
 from .search import available_listings, current_days, match
@@ -12,10 +13,20 @@ class ResponseError(ValueError):
 
 
 def scoped(user, role):
-    query = Response.objects.filter(initiator="renter").select_related(
-        "listing__owner", "listing__microdistrict__district",
-        "rental_request__author", "rental_request__microdistrict",
-    ).prefetch_related("listing__equipment", "listing__available_dates", "rental_request__required_dates")
+    query = (
+        Response.objects.filter(initiator="renter")
+        .select_related(
+            "listing__owner",
+            "listing__microdistrict__district",
+            "rental_request__author",
+            "rental_request__microdistrict",
+        )
+        .prefetch_related(
+            "listing__equipment",
+            "listing__available_dates",
+            "rental_request__required_dates",
+        )
+    )
     if role == "rent":
         return query.filter(rental_request__author=user)
     if role == "lend":
@@ -39,14 +50,22 @@ def apply(user, key):
     request = get_rental_request(user)
     if not listing or match(listing, request).key != key:
         raise ResponseError("Объявление изменилось. Откройте его заново.")
-    if not request or request.status != "active" or not current_days(request.required_dates):
+    if (
+        not request
+        or request.status != "active"
+        or not current_days(request.required_dates)
+    ):
         raise ResponseError("Нужна активная заявка с актуальными датами.")
     if not user.phone or not listing.owner.phone:
-        raise ResponseError("Для обмена контактами оба участника должны подтвердить телефон.")
+        raise ResponseError(
+            "Для обмена контактами оба участника должны подтвердить телефон."
+        )
     try:
         item = Response.objects.create(
-            listing=listing, publication=listing.publication,
-            rental_request=request, initiator="renter",
+            listing=listing,
+            publication=listing.publication,
+            rental_request=request,
+            initiator="renter",
         )
     except IntegrityError as error:
         raise ResponseError("Повторный отклик на эту публикацию недоступен.") from error
@@ -64,14 +83,24 @@ def change(user, role, pk, action):
             field = "owner_archived" if role == "lend" else "renter_archived"
             query.update(**{field: action == "archive"})
         else:
-            target = {("lend", "accept"): "accepted", ("lend", "reject"): "rejected",
-                      ("rent", "cancel"): "cancelled"}.get((role, action))
-            if not target or item.status != "pending" or item.publication != item.listing.publication:
+            target = {
+                ("lend", "accept"): "accepted",
+                ("lend", "reject"): "rejected",
+                ("rent", "cancel"): "cancelled",
+            }.get((role, action))
+            if (
+                not target
+                or item.status != "pending"
+                or item.publication != item.listing.publication
+            ):
                 raise ResponseError("Действие недоступно.")
             if target == "accepted" and (
-                item.listing.status != "active" or item.rental_request.status != "active"
+                item.listing.status != "active"
+                or item.rental_request.status != "active"
             ):
                 raise ResponseError("Для принятия обе публикации должны быть активны.")
-            if not query.filter(status="pending").update(status=target, updated_at=timezone.now()):
+            if not query.filter(status="pending").update(
+                status=target, updated_at=timezone.now()
+            ):
                 raise ResponseError("Статус уже изменился.")
         return query.get()
