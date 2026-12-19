@@ -13,13 +13,8 @@ from .listing import _listings_with_details
 from .rental_request import get_rental_request
 
 
-def distance_points(km, same=False):
-    if same:
-        return 40
-    for limit, points in ((1, 38), (2, 35), (3, 30), (5, 20), (7, 10), (10, 5)):
-        if km <= limit:
-            return points
-    return 0
+def distance_points(km: float) -> float:
+    return max(0, 40 - 4 * km)
 
 
 def price_points(price, preferred, maximum):
@@ -83,7 +78,7 @@ def match(listing: Listing, request: RentalRequest | None):
     price = listing.price_per_day
     card.score = (
         40 * len(card.common) / len(required)
-        + distance_points(card.km, card.same)
+        + distance_points(card.km)
         + price_points(price, request.preferred_price, request.max_price)
     )
     card.suitable = price <= request.max_price and 2 * len(card.common) >= len(required)

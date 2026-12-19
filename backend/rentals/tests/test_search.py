@@ -9,22 +9,26 @@ from .test_listing_service import ListingTestCase
 
 
 class SearchTests(ListingTestCase):
-    def test_scoring(self):
+    def test_distance_points(self):
         for km, points in [
-            (1, 38),
-            (2, 35),
-            (3, 30),
+            (0, 40),
+            (0.5, 38),
+            (3, 28),
+            (3.01, 27.96),
             (5, 20),
-            (7, 10),
-            (10, 5),
-            (10.01, 0),
+            (7, 12),
+            (9.99, 0.04),
+            (10, 0),
+            (12, 0),
         ]:
-            self.assertEqual(distance_points(km), points)
-        self.assertEqual(distance_points(0, True), 40)
+            with self.subTest(km=km):
+                self.assertAlmostEqual(distance_points(km), points)
+
+    def test_scoring(self):
         self.assertEqual(price_points(500, 500, 500), 20)
         self.assertEqual(price_points(501, 500, 500), 0)
         self.assertEqual(price_points(550, 500, 700), 15)
-        self.assertEqual(40 + distance_points(7) + price_points(500, 500, 700), 70)
+        self.assertEqual(40 + distance_points(7) + price_points(500, 500, 700), 72)
         self.assertEqual(32 + distance_points(0.5) + price_points(500, 500, 700), 90)
 
     def test_visibility_and_threshold(self):
